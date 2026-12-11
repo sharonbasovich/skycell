@@ -1,3 +1,5 @@
+> Archived design and measurements for the previous release. See [the README](../README.md) and [current tracker archive](data.md) for the updated 332-observation experience.
+
 # SkyCell integrated flight experience
 
 The ascent experience originated from `origin/main` (`16d83f3`), then developed through ascent, cinematic and flight-story revisions. The current `codex/skycell-scroll-flight` branch continues integrated-flight checkpoint `f4e48e9` and the selected live Three.js direction: the flight, hardware inspection and recording form one continuous scene. The [integrated brief](integrated-flight-brief.md) is the current design and acceptance contract. The validated archive parser, replay clock and advanced dashboard remain foundations.

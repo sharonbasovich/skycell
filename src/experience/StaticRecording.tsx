@@ -12,7 +12,7 @@ export default function StaticRecording({ data, selected }: { data: ProcessedTra
     (point.timestamp - previous.timestamp > 60000 ? estimated : measured).push(segment);
   });
   const point = points[Math.min(selected, points.length - 1)];
-  return <svg className="story-static-recording" viewBox="0 0 700 220" role="img" aria-label="Altitude in the available APEX-2-T recording. Amber lines estimate missing positions between recorded fixes; the recording ends at 19:17:21 UTC.">
+  return <svg className="story-static-recording" viewBox="0 0 700 220" role="img" aria-label="Altitude in the available APEX-2-T recording. Amber lines estimate missing positions between recorded fixes; the recording ends at 19:24:51 UTC.">
     <line x1="18" y1="204" x2="682" y2="204" stroke="#ffffff35" />
     {measured.map((segment, index) => <polyline key={index} points={segment} fill="none" stroke="#a0eaff" strokeWidth="2" />)}
     {estimated.map((segment, index) => <polyline key={index} points={segment} fill="none" stroke="#efbd75" strokeWidth="2" />)}

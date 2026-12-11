@@ -8,6 +8,8 @@ export interface TrajectoryPoint {
   speed: number | null;
   temperature: number | null;
   battery: number | null;
+  pressure?: number | null;
+  snr?: number | null;
 }
 
 export interface ProcessedTrajectoryData {
@@ -108,6 +110,8 @@ export function parseCSVText(text: string): ProcessedTrajectoryData {
       speed: optionalNumber(column(row, "speed")),
       temperature: optionalNumber(column(row, "temp")),
       battery: optionalNumber(column(row, "batt")),
+      pressure: optionalNumber(column(row,"ext_pressure")),
+      snr: optionalNumber(column(row,"snr")),
     });
   }
   if (callsigns.size > 1)
@@ -274,14 +278,14 @@ export function splitTrajectory(
   return segments;
 }
 
-export const formatUTC = (timestamp: number) =>
-  new Intl.DateTimeFormat("en-GB", {
+const timeFormatter = new Intl.DateTimeFormat("en-GB", {
     hour: "2-digit",
     minute: "2-digit",
     second: "2-digit",
     timeZone: "UTC",
     hourCycle: "h23",
-  }).format(timestamp);
+  });
+export const formatUTC = (timestamp: number) => timeFormatter.format(timestamp);
 
 export function formatDuration(milliseconds: number): string {
   const seconds = Math.max(0, Math.round(milliseconds / 1000));

@@ -190,7 +190,7 @@ describe.each([false, true])("flight-to-payload camera (narrow=%s)", narrow => {
     for (const sample of samples) {
       expect(sample.target.toArray()).toEqual([0, 27.5, -25]);
       expect(sample.position.distanceTo(sample.target)).toBeCloseTo(distance, 10);
-      expect(sample.fov).toBe(narrow ? 43 : 35);
+      expect(sample.fov).toBe(narrow ? 47 : 35);
     }
     const start = samples[0].position.clone().sub(samples[0].target), end = samples[4].position.clone().sub(samples[4].target);
     expect(Math.atan2(end.x, end.z) - Math.atan2(start.x, start.z)).toBeCloseTo(.5, 10);
@@ -258,7 +258,7 @@ describe("scroll recording frames its complete path and the moving vehicle", () 
     }
   }
   it.each(VIEWPORTS)("keeps the full path and traveling balloon clear at %ix%i", (width, height) => {
-    expect(recording.pointCount).toBe(125);
+    expect(recording.pointCount).toBe(332);
     const mobileCSS = width <= 700, narrow = portraitCamera(width, height), header = mobileCSS ? 67 : 75;
     const headingTop = mobileCSS ? height < 650 ? 87 : 99 : height < 740 ? 100 : height * .14;
     const headingFont = mobileCSS ? height < 650 ? 31 : 35 : width <= 1050 ? width * .056 : height < 740 ? width * .043 : Math.min(72, Math.max(42, width * .048));

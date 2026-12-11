@@ -22,11 +22,11 @@ function DepthLine({ text, order, progress, range, pointerX, pointerY }: LinePro
     enter === 0 ? [rest, leave] : end === undefined ? [staggeredEnter, rest] : [staggeredEnter, rest, leave, end],
     enter === 0 ? [0, -1] : end === undefined ? [1, 0] : [1, 0, 0, -1],
   );
-  const x = useTransform(pointerX, [-1, 1], [-(10 + order * 7), 10 + order * 7]);
+  const x = useTransform(pointerX, [-1, 1], [-(5 + order * 3), 5 + order * 3]);
   const y = useTransform(() => pointerY.get() * (4 + order * 2) + phase.get() * (22 + order * 7));
   const z = useTransform(phase, [-1, 0, 1], [-(64 + order * 24), 0, -(110 + order * 42)]);
-  const rotateX = useTransform(() => -6 * pointerY.get() - 28 * phase.get());
-  const rotateY = useTransform(pointerX, [-1, 1], [-9, 9]);
+  const rotateX = useTransform(() => -3 * pointerY.get() - 28 * phase.get());
+  const rotateY = useTransform(pointerX, [-1, 1], [-3, 3]);
 
   return <motion.span className="story-heading-line story-heading-depth" style={{ x, y, z, rotateX, rotateY }}>{text}</motion.span>;
 }

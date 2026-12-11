@@ -1,15 +1,16 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { motion, useMotionValue, useMotionValueEvent, useReducedMotion, useScroll, useSpring, useTransform, type MotionValue } from "framer-motion";
-import { ArrowUpRight, ChevronDown } from "lucide-react";
+import { ArrowUpRight, ArrowDown } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { formatUTC, parseCSVData, type ProcessedTrajectoryData } from "@/utils/csvDataUtils";
+import { parseCSVData, type ProcessedTrajectoryData } from "@/utils/csvDataUtils";
 import { STORY_STOPS } from "./storyTiming";
 import FlightPoster from "./FlightPoster";
-import StaticRecording from "./StaticRecording";
+import { ArchiveReadings, FlightIndex } from "./Instruments";
+import { instruments, type Instrument } from "./hardware";
 import StoryHeading, { type HeadingTreatment } from "./StoryHeading";
 import StoryPhotoCard, { type StoryPhoto } from "./StoryPhotoCard";
-import { readRecordingAt, recordingPhase } from "./scene/recordingReadout";
+import { RECORDING_SCROLL_START, RECORDING_SCROLL_END } from "./scene/recordingReadout";
 import "./experience.css";
 
 const AscentScene = lazy(() => import("./AscentScene"));
@@ -55,13 +56,24 @@ export default function SkyCellExperience() {
   const headingPointerX = useSpring(pointerX, HEADING_POINTER_SPRING);
   const headingPointerY = useSpring(pointerY, HEADING_POINTER_SPRING);
   const { scrollYProgress } = useScroll({ target: journey, offset: ["start start", "end end"] });
-  const progress = useSpring(scrollYProgress, { stiffness: 130, damping: 25, mass: .75, restDelta: .00003, restSpeed: .00003 });
-  const presented = useMotionValue(0), shade = useTransform(presented, [0, .25, .30, .78, .82, .95, .98, 1], [.08, .08, .35, .35, .42, .42, .12, .12]);
+  const smoothed = useSpring(scrollYProgress, { stiffness: 185, damping: 26, mass: .80, restDelta: .00003, restSpeed: .00003 });
+  const presented = useMotionValue(0), shade = useTransform(presented, [0, .25, .30, .78, .82, .95, .98, 1], [.58,.28,.86,.88,.94,.94,.67,.67]);
   const reduced = Boolean(useReducedMotion());
   const [ready, setReady] = useState(false), [failed, setFailed] = useState(false);
   const [capable, setCapable] = useState<boolean | null>(null), [visible, setVisible] = useState(document.visibilityState === "visible"), [onscreen, setOnscreen] = useState(true);
-  const [active, setActive] = useState(0), [archive, setArchive] = useState<ProcessedTrajectoryData | null>(null), [archiveError, setArchiveError] = useState(false), [attempt, setAttempt] = useState(0), [observation, setObservation] = useState(0);
-  const [playbackPhase, setPlaybackPhase] = useState(0);
+  const [active, setActive] = useState(0), [archive, setArchive] = useState<ProcessedTrajectoryData | null>(null), [archiveError, setArchiveError] = useState(false), [attempt, setAttempt] = useState(0);
+  const [inspection, setInspection] = useState<Instrument | null>(null);
+  const pin = useRef<HTMLDivElement>(null);
+  const returnPhase = Number(search.get("phase"));
+  const recordingStop = search.has("phase") && Number.isFinite(returnPhase)
+    ? RECORDING_SCROLL_START + (RECORDING_SCROLL_END - RECORDING_SCROLL_START) * Math.min(1,Math.max(0,returnPhase))
+    : STORY_STOPS[5];
+  // Browsers round scroll anchors to device pixels. A pixel of the recording
+  // can span several seconds, so settle precisely at the requested timestamp.
+  const progress = useTransform(smoothed, value => {
+    const pixels = Math.abs(value - recordingStop) * window.innerHeight * 9.5;
+    return pixels < .83 ? recordingStop : value;
+  });
   const [photo, setPhoto] = useState<StoryPhoto | null>(null);
   const photoTrigger = useRef<HTMLButtonElement | null>(null);
   const staticMode = reduced || capable === false || failed, showScene = capable === true && !reduced && !failed;
@@ -70,9 +82,27 @@ export default function SkyCellExperience() {
     let nearest = -1;
     RANGES.forEach((range, i) => { if ((i === 0 || value > range[0] + .003) && (i === ENDING_INDEX || value < range[range.length - 1] - .003)) nearest = i; });
     setActive(nearest);
-    setPlaybackPhase(recordingPhase(value));
+    if (nearest !== 3) setInspection(null);
     if (viewport.current) viewport.current.dataset.chapter = String(nearest);
   });
+  useMotionValueEvent(progress, "change", value => {
+    if (!ready && !staticMode) presented.set(value);
+  });
+  useEffect(() => {
+    if (staticMode || !journey.current || !viewport.current) return;
+    const root = journey.current, stage = viewport.current;
+    let height = root.offsetHeight - stage.offsetHeight;
+    const observer = new ResizeObserver(() => {
+      const next = root.offsetHeight - stage.offsetHeight;
+      if (next > 0 && height !== next) {
+        const y = Math.max(0, Math.min(1, scrollYProgress.get())) * next;
+        height = next;
+        window.scrollTo({top:y,behavior:"instant"});
+      }
+    });
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, [scrollYProgress,staticMode]);
   useEffect(() => {
     try { const canvas = document.createElement("canvas"), context = canvas.getContext("webgl2"); setCapable(Boolean(context)); context?.getExtension("WEBGL_lose_context")?.loseContext(); } catch { setCapable(false); }
     const visibility = () => setVisible(document.visibilityState === "visible");
@@ -83,7 +113,7 @@ export default function SkyCellExperience() {
   }, []);
   useEffect(() => {
     const controller = new AbortController(); setArchiveError(false);
-    parseCSVData(controller.signal).then(data => { if (!controller.signal.aborted) setArchive(data); }).catch(() => { if (!controller.signal.aborted) setArchiveError(true); });
+    parseCSVData(controller.signal).then(data => { if (!data.points.length) throw new Error("No recorded positions"); if (!controller.signal.aborted) setArchive(data); }).catch(() => { if (!controller.signal.aborted) setArchiveError(true); });
     return () => controller.abort();
   }, [attempt]);
   const go = (index: number) => {
@@ -97,50 +127,82 @@ export default function SkyCellExperience() {
     if (target?.isConnected && !target.closest('[aria-hidden="true"]')) target.focus();
     else document.querySelector<HTMLAnchorElement>('.sky-header nav a')?.focus();
   };
-  const point = staticMode ? archive?.points[Math.min(observation, archive.points.length - 1)] : archive ? readRecordingAt(archive, playbackPhase) : undefined;
   const heading = (index: number, lines: string[]) => <StoryHeading index={index} lines={lines} range={RANGES[index]} progress={presented} treatment={headingTreatment} pointerX={headingPointerX} pointerY={headingPointerY} staticMode={staticMode} />;
   const content = (index: number) => {
     switch (index) {
       case 0: return <>
-        {heading(0, ["We launched a", "disaster relief", "prototype into space."])}
-        <p className="story-lead">to win 1st at Apex, an international hackathon</p>
-        {!staticMode && <button type="button" className="story-scroll-cue" aria-label="Scroll to the next chapter" tabIndex={tab(0)} onClick={() => go(1)}>
-          <ChevronDown size={28} strokeWidth={1.7} aria-hidden="true" />
+        <h1 className="wordmark" id="story-heading-0" aria-label="SkyCell">Sky<span>Cell</span></h1>
+        <p className="story-lead">We sent a radio network into the stratosphere to keep people connected when cell towers fail.</p>
+        {!staticMode && <button type="button" className="story-scroll-cue" tabIndex={tab(0)} onClick={() => go(1)}>
+          <span className="arrow-disc"><ArrowDown size={19} strokeWidth={1.5} aria-hidden="true" /></span>Follow the flight
         </button>}
+        <div className="prize"><svg width="37" height="65" viewBox="0 0 37 65" fill="currentColor" aria-hidden="true">
+          <g id="laurel"><path d="M30 62Q-3 42 19 8" fill="none" stroke="currentColor" strokeWidth="1.2"/>
+          {Array.from({length:7},(_,i) => <g key={i} transform={["translate(16 16) rotate(31)","translate(12 23) rotate(13)","translate(10.5 30)","translate(10.6 37) rotate(-11)","translate(13.2 44) rotate(-24)","translate(17.5 50) rotate(-38)","translate(23 56) rotate(-51)"][i]}>
+            <path d="M0,1Q-7,-1 -6,-11Q0,-8 0,1M0,1Q.5,-6 7,-8Q6,-2 0,1"/>
+          </g>)}</g>
+        </svg><span><b>1st Place</b>APEX 2025</span><svg width="37" height="65" viewBox="0 0 37 65" fill="currentColor" aria-hidden="true">
+        <use href="#laurel" /></svg></div>
       </>;
-      case 1: return <>{heading(1, ["We reached", "98,000 feet"])}<p>to test a communications mesh network</p></>;
+      case 1: return <>
+        {heading(1, ["98,110 ft"])}
+        <p>Our balloon climbed nearly 30 kilometres above Massachusetts. We wanted to see how far a radio signal could travel from up there.</p>
+      </>;
       case 2: return <>
-        {heading(2, ["We built an alternative", "for when communication", "systems fail"])}
-        <p>our payload connected to a base station 230,000 feet away</p>
+        {heading(2, ["A relay", "in the sky."])}
+        <p>We insulated the flight computer and radio with foam and mounted an antenna on the side of the enclosure.</p>
         {photoCard(PHOTOS.enclosure, index)}
       </>;
       case 3: return <>
-        {heading(3, ["The internals"])}
-        <p>A Raspberry Pi, GPS receiver, environmental sensors, and a 915 MHz LoRa radio.</p>
+        {heading(3, ["Inside SkyCell"])}
+        <div className="module-controls" role="group" aria-label="Inspect a payload component">
+          {(Object.keys(instruments) as Instrument[]).map(key => <button type="button"
+            key={key} aria-pressed={inspection===key} tabIndex={tab(index)} onClick={()=>setInspection(current=>current===key ? null:key)}>
+            {instruments[key].name}
+          </button>)}
+        </div>
+        <p className="component-caption" key={inspection??"default"} aria-live="polite">
+          {inspection ? instruments[inspection].text : "Four assemblies shared the enclosure. Select one to see how it worked."}
+        </p>
         {photoCard(PHOTOS.electronics, index)}
       </>;
-      case 4: return <>{heading(4, ["The code"])}<p>Python read GPS and sensor data, sent telemetry over Meshtastic, and handled reconnection.</p></>;
-      case 5: return <>{heading(5, ["The flight path."])}{staticMode && archive && <StaticRecording data={archive} selected={observation} />}<div className="story-record-controls" data-observation-index={staticMode ? observation : archive ? readRecordingAt(archive, playbackPhase).observationIndex : 0} data-recording-phase={playbackPhase.toFixed(4)}>
-        {archive && point ? <><div className="story-record-reading"><time dateTime={new Date(point.timestamp).toISOString()}>{formatUTC(point.timestamp)}<small>UTC</small></time><span>{(point.altitude / 1000).toFixed(2)}<small>km</small></span></div>{staticMode && <div className="story-record-steps"><button type="button" disabled={observation === 0} onClick={() => setObservation(value => Math.max(0, value - 1))}>Previous fix</button><button type="button" disabled={observation === archive.points.length - 1} onClick={() => setObservation(value => Math.min(archive.points.length - 1, value + 1))}>Next fix</button></div>}<div className="story-record-source"><span>APEX-2-T · Gaps estimated between recorded fixes.</span></div></> : archiveError ? <button type="button" tabIndex={tab(5)} onClick={() => setAttempt(value => value + 1)}>Load the recording again</button> : <p role="status">Loading the flight recording…</p>}
-      </div></>;
+      case 4: return <>
+        {heading(4, ["70 km"])}
+        <p>Our ground station picked up the 915 MHz signal from 70 kilometres away. Only a few packets made it through.</p>
+        <Link to="/development#lessons" className="flight-text-link" tabIndex={tab(index)}>What we learned <ArrowUpRight size={17}/></Link>
+      </>;
+      case 5: return <>
+        {heading(5, ["The flight path"])}
+        {archive ? <ArchiveReadings archive={archive} progress={presented} enabled={tab(index)===0} staticMode={staticMode} />
+          : archiveError ? <button type="button" className="flight-text-link" tabIndex={tab(index)} onClick={()=>setAttempt(n=>n+1)}>Load the recording again</button>
+          : <p role="status">Loading the flight recording…</p>}
+      </>;
       default: return <>
-        {heading(ENDING_INDEX, ["Skycell"])}
+        {heading(ENDING_INDEX, ["First at APEX."])}
+        <p>Four students, two balloons and one radio prototype. We took first place at Hack Club’s international research hackathon in June 2025.</p>
         {photoCard(PHOTOS.launch, index)}
-        <a className="story-link" href="https://github.com/knivier/SkyCell" target="_blank" rel="noreferrer" tabIndex={tab(ENDING_INDEX)}>Source code <ArrowUpRight size={16} aria-hidden="true" /></a>
+        <div className="end-choices">
+          <Link to="/development" className="flight-text-link" tabIndex={tab(index)}>Build log <ArrowUpRight size={17}/></Link>
+          <a className="flight-text-link" href="https://github.com/knivier/SkyCell" target="_blank" rel="noreferrer" tabIndex={tab(index)}>Flight software <ArrowUpRight size={17}/></a>
+        </div>
       </>;
     }
   };
   return <div id="top" className={`sky-experience sky-story${staticMode ? " sky-story-static" : ""}`}>
     <section ref={journey} className="story-journey" id="ascent" aria-label="The SkyCell flight">
-      {!staticMode && IDS.slice(1).map((id, i) => <div key={id} id={id} className="story-anchor" style={{ top: `${STORY_STOPS[i + 1] * 950}svh` }} aria-hidden="true" />)}
+      {!staticMode && IDS.slice(1).map((id, i) => <div key={id} id={id} className="story-anchor" style={{ top: `${(id==="flight-archive"?recordingStop:STORY_STOPS[i + 1]) * 950}svh` }} aria-hidden="true" />)}
       <div ref={viewport} className="story-viewport" onPointerMove={event => { if (event.pointerType === "mouse") { const rect = event.currentTarget.getBoundingClientRect(); pointer.current.x = (event.clientX - rect.left) / rect.width * 2 - 1; pointer.current.y = (event.clientY - rect.top) / rect.height * 2 - 1; pointerX.set(pointer.current.x); pointerY.set(pointer.current.y); } }} onPointerLeave={() => { pointer.current.x = pointer.current.y = 0; pointerX.set(0); pointerY.set(0); }}>
         <div className={`story-visual${ready && showScene ? " is-ready" : ""}`} aria-busy={showScene && !ready}>
-          {(!ready || !showScene) && <FlightPoster />}
-          {showScene && <div className="story-canvas"><SceneBoundary onFailure={onFailure}><Suspense fallback={null}><AscentScene progress={progress} presentedProgress={presented} active={onscreen && visible && photo === null} archive={archive} pointer={pointer} onReady={onReady} onFailure={onFailure} /></Suspense></SceneBoundary></div>}
+          <FlightPoster />
+          {showScene && <div className="story-canvas"><SceneBoundary onFailure={onFailure}><Suspense fallback={null}><AscentScene progress={progress} presentedProgress={presented} active={onscreen && visible && photo === null} archive={archive} pointer={pointer} inspection={inspection} pin={pin} onReady={onReady} onFailure={onFailure} /></Suspense></SceneBoundary></div>}
         </div>
         <motion.div className="story-shade" style={{ opacity: shade }} aria-hidden="true" />
         {showHeadingExperiments && !staticMode && <nav className="story-heading-experiments" aria-label="Heading experiments"><span>Type experiments</span>{([1, 2, 3] as const).map(choice => <Link key={choice} to={`?headings=${choice}#${IDS[Math.max(0, active)]}`} aria-current={headingTreatment === choice ? "page" : undefined}>{choice}<span className="sr-only">: {choice === 1 ? "Lift" : choice === 2 ? "Depth" : "Signal"}</span></Link>)}</nav>}
         {!staticMode && <div className="story-copy">{IDS.map((id, index) => <Chapter key={id} index={index} progress={presented} active={active === index}>{content(index)}</Chapter>)}</div>}
+        {!staticMode && <>
+          <div ref={pin} className="instrument-marker" aria-hidden="true" />
+          <FlightIndex progress={presented} active={active} go={go} />
+        </>}
         {failed && !reduced && <button className="story-retry" type="button" onClick={() => location.reload()}>Reload the 3D journey</button>}
       </div>
       {staticMode && <div className="story-static-copy">{IDS.map((id, index) => <section id={index === 0 ? undefined : id} className={`story-static-chapter story-static-chapter-${index}`} key={id}>{content(index)}</section>)}</div>}

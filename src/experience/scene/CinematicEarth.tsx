@@ -1,3 +1,4 @@
+import { stratosphere } from "./stratosphere";
 import { Component, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { useFrame, useLoader, useThree } from "@react-three/fiber";
 import { ClampToEdgeWrapping, HalfFloatType, LinearFilter, LinearSRGBColorSpace, Matrix3, Matrix4, Mesh, NoColorSpace, OrthographicCamera, PlaneGeometry, RepeatWrapping, Scene, ShaderMaterial, SRGBColorSpace, TextureLoader, Vector3, Vector4, WebGLRenderTarget } from "three";
@@ -123,6 +124,7 @@ float surfaceColumn(float eyeRadius, float surfaceHeight, float mu, float distan
   return max(mix(tangent, vertical, smoothstep(0.16, 0.28, -mu)), 0.0);
 }
 
+${stratosphere}
 void main() {
   // Inverting the actual projection retains asymmetric/off-axis view offsets.
   vec4 view = uProjectionInverse * vec4(vNdc, 1.0, 1.0);
@@ -238,7 +240,21 @@ void main() {
                * sunVisibility * (1.0 - transmittance);
   radiance = radiance * transmittance + scatter;
 
-  gl_FragColor = vec4(max(radiance, vec3(0.0)), 1.0);
+  // Fine cirrus above the regional photograph. A stable Earth-space
+  // projection lets the wisps shear as the camera rises.
+  if (cloudHit) {
+    vec2 point = (uEyeKm + ray * cloudDistance).xz;
+    vec2 tile = mat2(.92,.39,-.39,.92) * point;
+    vec2 coord = vec2(.271,.435) + tile * vec2(.005,.012);
+    float large = texture2D(uClouds,coord).r;
+    float small = texture2D(uClouds,coord*2.82+.057).r;
+    float cloud = smoothstep(.015,.32,.61*large+.39*small);
+    float nearFade = exp(-cloudDistance*.029);
+    float rim = texture2D(uClouds,coord+vec2(.002,.003)).r;
+    float sheen = clamp(.64+1.9*(large-rim),.1,1.);
+    radiance += cloud * nearFade * sheen * vec3(.45,.55,.74);
+  }
+  gl_FragColor = vec4(stratosphere(max(radiance, vec3(0.0)), ray, eyeHeight, mu),1.);
   // Linear HDR radiance only. The main-scene display quad applies tone mapping
   // and output conversion once, after sampling the half-float render target.
 }`;
@@ -280,7 +296,7 @@ function EarthWithMaps({ frame, fadeIn = true }: Props) {
   const invalidate = useThree((state) => state.invalidate);
   // Select once per Canvas mount. A resize must not download/cache both the
   // 2k and 4k regional variants on memory-constrained devices.
-  const [regionalFile] = useState(() => width < 900 || gl.capabilities.maxTextureSize <= 2048
+  const [regionalFile] = useState(() => width < 1550 || gl.capabilities.maxTextureSize <= 4096
     ? "regional-earth-2048.webp" : "regional-earth.webp");
   const [surface, clouds, regional] = useLoader(TextureLoader, [
     `${import.meta.env.BASE_URL}textures/cinematic/nasa-bmng-june-4096.webp`,

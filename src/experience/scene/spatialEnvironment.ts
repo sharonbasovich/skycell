@@ -27,6 +27,9 @@ export interface CloudBank { center: readonly [number, number, number]; radius: 
 
 /** Fixed metre-space volumes along the beginning of the ascending route. */
 export const CLOUD_BANKS: readonly CloudBank[] = [
+  { center: [10, 2.5, 6], radius: [6.1, .77, 3.6], density: .55, seed: .21 },
+  { center: [-8, 3, 3], radius: [9.2, .87, 3.9], density: .68, seed: .78 },
+  { center: [-2, 7, -8], radius: [11, 1, 5], density: .56, seed: .39 },
   { center: [-13, -2.8, 2], radius: [15, 2.4, 9], density: .80, seed: .16 },
   { center: [13, -2.5, -8], radius: [17, 2.5, 11], density: .88, seed: .61 },
   { center: [-9, -7, -32], radius: [29, 3.8, 17], density: .83, seed: .37 },

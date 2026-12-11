@@ -11,21 +11,21 @@ export interface CinematicCameraSample { fov: number; altitudeKm: number; shot: 
 type Anchor = "flight" | "payload" | "inside" | "radio" | "recording";
 interface Shot { anchor: Anchor; offset: [number, number, number]; fov: number; x: number; y: number }
 const DESKTOP: Shot[] = [
-  { anchor: "flight", offset: [6.7, 3.1, 16.6], fov: 32, x: .75, y: .54 },
-  { anchor: "flight", offset: [7.6, 2.5, 15.4], fov: 33, x: .23, y: .50 },
+  { anchor: "flight", offset: [4.9, .11, 12.6], fov: 32, x: .726, y: .56 },
+  { anchor: "flight", offset: [8.5, 2.5, 10.65], fov: 33, x: .265, y: .55 },
   { anchor: "payload", offset: [.98, .58, 1.38], fov: 34, x: .77, y: .53 },
   { anchor: "inside", offset: [.72, .83, 1.12], fov: 37, x: .72, y: .55 },
   { anchor: "radio", offset: [-2.5, 1.3, 4.2], fov: 35, x: .68, y: .54 },
-  { anchor: "recording", offset: [62, 24, 10], fov: 35, x: .65, y: .43 },
-  { anchor: "flight", offset: [7.8, 3.2, 18], fov: 34, x: .71, y: .53 },
+  { anchor: "recording", offset: [62, 24, 10], fov: 35, x: .692, y: .428 },
+  { anchor: "flight", offset: [4.8, .5, 13.6], fov: 32, x: .735, y: .55 },
 ];
 const MOBILE: Shot[] = [
-  { anchor: "flight", offset: [5.3, 2.5, 18.8], fov: 40, x: .65, y: .62 },
+  { anchor: "flight", offset: [5.5, .54, 18.5], fov: 40, x: .64, y: .665 },
   { anchor: "flight", offset: [7.1, 2.4, 19.2], fov: 40, x: .30, y: .43 },
   { anchor: "payload", offset: [1.18, .71, 1.91], fov: 45, x: .60, y: .64 },
   { anchor: "inside", offset: [.96, 1.11, 1.80], fov: 45, x: .54, y: .61 },
   { anchor: "radio", offset: [-2.8, 1.4, 5.4], fov: 43, x: .56, y: .64 },
-  { anchor: "recording", offset: [62, 24, 10], fov: 43, x: .50, y: .465 },
+  { anchor: "recording", offset: [62, 24, 10], fov: 47, x: .50, y: .47 },
   { anchor: "flight", offset: [5.2, 2.4, 18.3], fov: 41, x: .61, y: .60 },
 ];
 const ease = (value: number) => { const t = MathUtils.clamp(value, 0, 1); return t * t * t * (t * (t * 6 - 15) + 10); };

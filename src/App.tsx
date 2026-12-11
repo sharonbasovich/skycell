@@ -5,6 +5,8 @@ import NotFound from "./pages/NotFound";
 import ExperienceHeader from "./experience/ExperienceHeader";
 import FlightPoster from "./experience/FlightPoster";
 import "./experience/experience.css";
+import "./experience/cinema.css";
+import "./experience/archive.css";
 
 const Development = lazy(() => import("./pages/Development"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
@@ -20,7 +22,9 @@ function RouteEffects() {
       const scroll = () => {
         const target = document.getElementById(anchor);
         if (!target) return false;
-        target.scrollIntoView({ behavior: "instant" });
+        if (target.classList.contains("story-anchor")) {
+          window.scrollTo({top:target.getBoundingClientRect().top + window.scrollY, behavior:"instant"});
+        } else target.scrollIntoView({ behavior: "instant" });
         observer?.disconnect();
         return true;
       };

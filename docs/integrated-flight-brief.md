@@ -1,3 +1,5 @@
+> Archived design and measurements for the previous release. See [the README](../README.md) and [current tracker archive](data.md) for the updated 332-observation experience.
+
 # The flight is the page
 
 Continue the accepted live Three.js flight and payload inspection. Sharon's current refinements are sharper Earth imagery, a balloon that visibly leads its payload during scroll-driven screen crossings, removal of the unnecessary footer/header collision, and a complete estimated recording path flown by the same rig through scroll-controlled playback and a moving camera. This continues the accepted direction rather than selecting a new motion engine.

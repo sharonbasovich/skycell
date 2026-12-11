@@ -1,0 +1,109 @@
+/* Flight replay and the illustrated build log share the story's baseline. */
+.sky-legacy {
+  --background:222 61% 7%; --card:220 55% 13%; --primary:204 94% 76%;
+  --muted-foreground:214 26% 72%; --border:217 31% 27%;
+  padding-top:var(--nav);
+  background:radial-gradient(ellipse 100% 600px at 82% -150px,#16366c78,transparent),var(--night);
+}
+.sky-legacy-footer { background:transparent; font-size:14px; padding:32px var(--edge); }
+.sky-legacy-footer a:hover { color:var(--signal); }
+.replay-page,.field-notes { padding:52px var(--edge) 96px; }
+.flight-lab,.field-notes section { max-width:1480px; margin:auto; }
+.replay-head,.journal-intro,.journal-pair,.journal-log { display:flex; align-items:flex-end; justify-content:space-between; gap:28px; }
+.replay-head h1,.field-notes h1,.field-notes h2 { letter-spacing:-.055em; font-weight:555; line-height:1.045; font-size:clamp(46px,5.7vw,102px); }
+.replay-head p { font-size:15px; color:var(--muted-ink); margin-top:13px; }
+.flight-metrics { display:grid; grid-template-columns:repeat(4,1fr); gap:0; padding:26px 0; border-top:1px solid var(--line); border-bottom:1px solid var(--line); margin:40px 0 0; }
+.flight-metric { padding:0 2.45vw; border-left:1px solid var(--line); }
+.flight-metric:first-child { padding-left:0; border:none; }
+.flight-metric:last-child { padding-right:0; }
+.flight-metric > div { font-size:14px; color:var(--muted-ink); margin-bottom:9px; }
+.flight-metric svg { color:#94bcf0; }
+.flight-metric > p { font-size:clamp(23px,2.3vw,42px); font-weight:490; letter-spacing:-.03em; }
+.time-console { margin:0 0 30px; padding:28px 0 0; }
+.time-buttons { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.time-buttons :is(select,button) { border-radius:30px; min-height:44px; border:1px solid var(--line); background:transparent; color:white; padding:0 19px; white-space:nowrap; cursor:pointer; }
+.time-buttons select { padding-inline:12px; }
+.time-buttons select option { background:var(--night); }
+.time-buttons button:first-child { background:var(--paper); color:var(--night); font-weight:670; min-width:132px; }
+.time-buttons button:first-child svg { fill:currentColor; }
+.time-buttons button:hover { border-color:var(--paper); background:#eff7ff17; }
+.time-buttons button:first-child:hover { background:var(--signal); border-color:var(--signal); }
+.time-display { margin-left:auto; text-align:right; }
+.time-display p:first-child { font-size:22px; font-weight:540; line-height:1; }
+.time-scrub {
+  width:100%; appearance:none; cursor:pointer; height:28px; margin-top:16px;
+  background:linear-gradient(to right,#87bfff,var(--signal)) no-repeat left center;
+  display:block;
+}
+.time-scrub::-webkit-slider-runnable-track { height:2px; background:#d7eaff3e; }
+.time-scrub::-moz-range-track { height:2px; background:#d7eaff3e; }
+.time-scrub::-webkit-slider-thumb { appearance:none; height:14px; width:14px; border-radius:50%; background:#fff6dd; margin-top:-6px; box-shadow:0 0 1px 6px #ffcc922b; transition:box-shadow .2s; }
+.time-scrub::-moz-range-thumb { height:14px; width:14px; border-radius:50%; background:#fff6dd; border:none; }
+.time-scrub:hover::-webkit-slider-thumb { box-shadow:0 0 2px 9px #ffc99145; }
+.replay-plots { display:grid; grid-template-columns:1fr 1fr; gap:20px; }
+.replay-plots > * { min-width:0; }
+.replay-plots section,.replay-plots > div > div,.flight-lab section[aria-label="Recorded tracker readings"],.flight-lab details {
+  border-radius:12px; border:1px solid #c1daff25; background:#0a152a9c;
+}
+.replay-plots section[aria-label="Flight trajectory"] { background:radial-gradient(ellipse at 60% 30%,#122644,#060e20 70%); }
+.replay-plots h2 { font-size:20px; letter-spacing:-.032em; font-weight:565; }
+.replay-plots button[aria-pressed="true"] { color:#fff; background:#ffffff1b; }
+.replay-plots button:hover { color:var(--signal); }
+.replay-plots .text-sky-400,.flight-lab details a { color:#9ad6ff; }
+.replay-page :is(summary,button,a,select,input):focus-visible { outline:2px solid var(--signal); outline-offset:4px; }
+.field-notes { padding-top:0; }
+.field-notes section { display:grid; grid-template-columns:1fr 1fr; gap:8vw; align-items:center; padding:clamp(65px,8vw,140px) 0; border-top:1px solid var(--line); }
+.field-notes .journal-intro:first-child { padding-top:5vw; border:none; }
+.field-notes h1 { font-size:clamp(68px,9vw,160px); line-height:1.08; }
+.field-notes h2 { font-size:clamp(42px,4.5vw,83px); }
+.field-notes p { max-width:33em; font-size:clamp(16px,1.3vw,23px); line-height:1.61; margin-top:1.35em; color:#d4dff0; letter-spacing:-.015em; }
+.field-notes .flight-text-link { margin-top:22px; }
+.field-notes figure { overflow:hidden; margin:0; }
+.field-notes figure img { width:100%; max-height:65svh; object-fit:cover; border-radius:8px; object-position:center 56%; }
+.field-notes figcaption { margin-top:12px; font-size:13px; color:var(--muted-ink); }
+.field-notes .journal-pair { align-items:start; }
+.field-notes .journal-log { align-items:start; grid-template-columns:1fr 1.8fr; padding-bottom:0; }
+.journal-log > div:first-child { position:sticky; top:calc(var(--nav) + 42px); }
+.journal-log details { border-bottom:1px solid var(--line); }
+.journal-log summary { display:flex; align-items:center; gap:15px; padding:24px 0; cursor:pointer; list-style:none; }
+.journal-log summary svg { margin-left:auto; transition:transform .35s; flex-shrink:0; }
+.journal-log details[open] svg { transform:rotate(45deg); color:var(--signal); }
+.journal-log details[open] strong,.journal-log details:hover strong { color:var(--signal); }
+.journal-log summary span { font-size:14px; color:var(--muted-ink); min-width:125px; }
+.journal-log summary strong { font-size:clamp(18px,1.5vw,25px); font-weight:525; letter-spacing:-.027em; transition:color .2s; }
+.journal-log details p { margin:0 0 30px 140px; font-size:clamp(15px,1.1vw,19px); color:var(--muted-ink); }
+@media(max-width:1030px) {
+  .replay-plots { grid-template-columns:1fr; }
+  .flight-metric svg { display:none; }
+  .field-notes .journal-log { grid-template-columns:1fr 2fr; }
+}
+@media(max-width:810px) {
+  .time-display { margin-left:0; }
+  .time-buttons :is(select,button) { padding-inline:14px; }
+  .flight-metric > div { font-size:12px; }
+  .replay-page,.field-notes { padding-top:28px; }
+}
+@media(max-width:700px) {
+  .replay-head { flex-direction:column; align-items:flex-start; gap:7px; }
+  .replay-head p { font-size:13px; }
+  .flight-metrics { grid-template-columns:1fr 1fr; gap:23px 0; margin-top:22px; padding:23px 0; }
+  .flight-metric:nth-child(odd) { padding:0 8px 0 0; border:none; }
+  .flight-metric:nth-child(even) { padding:0 0 0 17px; }
+  .flight-metric > div { margin-bottom:2px; }
+  .flight-metric > p { font-size:min(5.6vw,26px); }
+  .time-buttons { gap:8px; }
+  .time-buttons :is(select,button),.time-buttons button:first-child { font-size:12px; min-width:0; padding:0 10px; gap:4px; min-height:41px; }
+  .time-display { display:flex; width:100%; text-align:left; align-items:center; justify-content:space-between; margin-top:14px; }
+  .replay-plots h2 { font-size:19px; }
+  .field-notes section,.field-notes .journal-log { grid-template-columns:1fr; gap:42px; }
+  .field-notes h1 { font-size:19vw; }
+  .field-notes .journal-log > div:first-child { position:static; }
+  .journal-log summary { gap:8px; }
+  .journal-log summary span { font-size:12px; min-width:97px; }
+  .journal-log summary strong { font-size:16px; }
+  .journal-log details p { margin-left:0; }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .journal-intro:first-child,.replay-head { animation:arrival .86s cubic-bezier(.22,.8,.25,1) both; }
+  .journal-log details[open] p { animation:arrival .48s cubic-bezier(.22,.8,.25,1) both; }
+}

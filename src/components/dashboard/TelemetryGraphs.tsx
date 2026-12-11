@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import {
   Area,
   CartesianGrid,
@@ -24,7 +25,7 @@ interface Props {
 export default function TelemetryGraphs({ points, timestamp, onSeek }: Props) {
   const start = points[0].timestamp;
   const end = points[points.length - 1].timestamp;
-  const data = points.flatMap((point, index) => {
+  const data = useMemo(() => points.flatMap((point, index) => {
     const sample = {
       ...point,
       altitudeKm: (point.altitude / 1000) as number | null,
@@ -42,7 +43,7 @@ export default function TelemetryGraphs({ points, timestamp, onSeek }: Props) {
           sample,
         ]
       : [sample];
-  });
+  }), [points]);
   const tooltip = {
     backgroundColor: "#111b2c",
     borderColor: "#334155",
@@ -63,7 +64,7 @@ export default function TelemetryGraphs({ points, timestamp, onSeek }: Props) {
         <div>
           <h2 className="font-semibold">Altitude profile</h2>
           <p className="mt-1 text-xs text-muted-foreground">
-            Click the chart to seek · recorded samples over UTC time
+            Select a point to seek
           </p>
         </div>
         <span className="text-xs text-sky-400">Altitude (km)</span>
@@ -77,8 +78,8 @@ export default function TelemetryGraphs({ points, timestamp, onSeek }: Props) {
           >
             <defs>
               <linearGradient id="altitude-fill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#38bdf8" stopOpacity={0.25} />
-                <stop offset="100%" stopColor="#38bdf8" stopOpacity={0.02} />
+                <stop offset="0%" stopColor="#79c7ff" stopOpacity={0.25} />
+                <stop offset="100%" stopColor="#79c7ff" stopOpacity={0.02} />
               </linearGradient>
             </defs>
             <CartesianGrid
@@ -113,7 +114,7 @@ export default function TelemetryGraphs({ points, timestamp, onSeek }: Props) {
             <Area
               dataKey="altitudeKm"
               type="linear"
-              stroke="#38bdf8"
+              stroke="#79c7ff"
               strokeWidth={2}
               fill="url(#altitude-fill)"
               connectNulls={false}
@@ -134,13 +135,13 @@ export default function TelemetryGraphs({ points, timestamp, onSeek }: Props) {
             key: "speed",
             title: "Ground speed",
             unit: "km/h",
-            color: "#a78bfa",
+            color: "#b4ceff",
           },
           {
             key: "temperature",
             title: "Tracker temperature",
             unit: "°C",
-            color: "#fbbf24",
+            color: "#ffbb78",
           },
         ].map(({ key, title, unit, color }) => (
           <div key={key} className="min-w-0 border-t border-border/60 pt-4">

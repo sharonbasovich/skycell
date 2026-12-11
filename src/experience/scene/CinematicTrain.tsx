@@ -16,7 +16,7 @@ export default function CinematicTrain({ frame, onReady }: Props) {
   ]);
   const resources = useMemo(() => {
     const owned: MeshStandardMaterial[] = [];
-    const latex = new MeshPhysicalMaterial({ color: "#f4f0e6", roughness: .46, metalness: 0, clearcoat: 0, envMapIntensity: .85, specularIntensity: .35 });
+    const latex = new MeshPhysicalMaterial({ color: "#f4f0e6", roughness: .34, metalness: 0, clearcoat: .12, envMapIntensity: .39, specularIntensity: .35 });
     latex.onBeforeCompile = (shader) => {
       shader.uniforms.uSunWorld = { value: frame.current.sunDirection };
       shader.vertexShader = `varying vec3 vLatexPosition;\n${shader.vertexShader}`.replace("#include <begin_vertex>", "#include <begin_vertex>\nvLatexPosition = position;");
@@ -25,7 +25,7 @@ export default function CinematicTrain({ frame, onReady }: Props) {
         `// Thin latex scatters the same incident sunlight around its wall.
         // Keep specular lighting physical; broaden only the diffuse response.
         float latexIncidence = dot( geometryNormal, directLight.direction );
-        float latexWrap = .30 + .70 * smoothstep( -.65, 1.0, latexIncidence );
+        float latexWrap = .065 + .935 * smoothstep( -.52, .96, latexIncidence );
         reflectedLight.directDiffuse += latexWrap * directLight.color * BRDF_Lambert( material.diffuseColor );`,
       );
       shader.fragmentShader = `
@@ -57,7 +57,17 @@ export default function CinematicTrain({ frame, onReady }: Props) {
         // No refractive framebuffer, opacity trick or independent rim glow.
         float throughLight = pow(clamp(0.5 + 0.5 * dot(-normal, thinSun), 0.0, 1.0), 1.15);
         float thinEdge = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 2.0);
-        outgoingLight += diffuseColor.rgb * vec3(1.0, .955, .86) * throughLight * (.28 + .035 * thinEdge);
+        vec3 pole = normalize(vLatexPosition);
+        float turn = atan(pole.z,pole.x);
+        float stress = pow(abs(sin(turn*12.)),32.) * smoothstep(.18,.57,length(pole.xz));
+        float mottle = latexNoise(vLatexPosition * 23.) - .5;
+        float transmitted = pow(throughLight,2.8);
+        float gold = smoothstep(-.7,.7,dot(normal,thinSun));
+        vec3 cool = vec3(.225,.37,.74);
+        outgoingLight *= mix(cool,vec3(1.18,.97,.69),gold);
+        outgoingLight += mix(vec3(.08,.118,.19),vec3(.61,.31,.13),gold) * transmitted;
+        outgoingLight *= .985 + mottle*.052 - .036*stress;
+        outgoingLight += mix(vec3(.22,.44,.92),vec3(1.8,.94,.32),gold)*thinEdge;
         #include <opaque_fragment>`);
     };
     latex.customProgramCacheKey = () => "skycell-wrapped-thin-latex-r176-v2";
@@ -81,7 +91,7 @@ export default function CinematicTrain({ frame, onReady }: Props) {
       node.receiveShadow = true;
       owned.push(material);
     });
-    const tetherMaterial = new MeshStandardMaterial({ color: "#dadbd5", roughness: .94, envMapIntensity: .2, transparent: true, depthWrite: false });
+    const tetherMaterial = new MeshStandardMaterial({ color: "#dadbd5", emissive: "#8fa1b4", roughness: .94, envMapIntensity: .2, transparent: true, depthWrite: false });
     owned.push(tetherMaterial);
     const balloonRig = new Group();
     const payloadRig = new Group();
@@ -121,7 +131,7 @@ export default function CinematicTrain({ frame, onReady }: Props) {
     loop.copy(reveal.anchors.suspension).applyQuaternion(payloadRig.quaternion).add(payloadRig.position);
     direction.subVectors(pose.neck, loop);
     tether.position.copy(pose.neck).add(loop).multiplyScalar(.5);
-    const tetherWidth = MathUtils.lerp(1.5, 1, inspection);
+    const tetherWidth = MathUtils.lerp(1.95, 1, inspection);
     tether.scale.set(tetherWidth, direction.length(), tetherWidth);
     tether.quaternion.setFromUnitVectors(resources.up, direction.normalize());
     const recordingOffset = frame.current.recordingTranslationVector3;

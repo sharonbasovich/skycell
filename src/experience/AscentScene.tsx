@@ -1,3 +1,6 @@
+import type { Instrument } from "./hardware";
+import { createPayloadRevealAnchors, samplePayloadRevealAnchors } from "./scene/PayloadReveal";
+import RadioField from "./scene/RadioField";
 import { Component, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Canvas, useFrame, useLoader, useThree } from "@react-three/fiber";
 import type { MotionValue } from "framer-motion";
@@ -14,7 +17,7 @@ import ProgressiveSky from "./scene/ProgressiveSky";
 import type { ProcessedTrajectoryData } from "@/utils/csvDataUtils";
 import type { CinematicFrame } from "./scene/cinematicTypes";
 
-interface Props { progress: MotionValue<number>; presentedProgress: MotionValue<number>; active: boolean; archive: ProcessedTrajectoryData | null; pointer: React.MutableRefObject<{ x: number; y: number }>; onReady?: () => void; onFailure?: (error?: Error) => void }
+interface Props { inspection:Instrument|null; pin:React.RefObject<HTMLDivElement>; progress: MotionValue<number>; presentedProgress: MotionValue<number>; active: boolean; archive: ProcessedTrajectoryData | null; pointer: React.MutableRefObject<{ x: number; y: number }>; onReady?: () => void; onFailure?: (error?: Error) => void }
 function translatePose(pose: FlightDynamicsPose, offset: Vector3) {
   pose.balloonPosition.add(offset); pose.payloadPosition.add(offset);
   pose.neck.add(offset); pose.loop.add(offset); pose.midpoint.add(offset);
@@ -40,7 +43,7 @@ function EnvironmentLighting() {
   return null;
 }
 
-function World({ progress, presentedProgress, active, archive, pointer, onReady, onFailure, wrapper }: Props & { wrapper: React.RefObject<HTMLDivElement> }) {
+function World({ progress, presentedProgress, active, archive, pointer, pin, inspection: selected, onReady, onFailure, wrapper }: Props & { wrapper: React.RefObject<HTMLDivElement> }) {
   const { gl, camera, size, invalidate } = useThree();
   const current = useRef(MathUtils.clamp(progress.get(), 0, 1));
   const running = useRef(false);
@@ -49,12 +52,16 @@ function World({ progress, presentedProgress, active, archive, pointer, onReady,
   const handleRigReady = useCallback(() => { rigMounted.current = true; rigFrames.current = 0; invalidate(); }, [invalidate]);
   const count = useRef(0);
   const timings = useRef({ samples: new Float32Array(120), count: 0 });
-  const frame = useRef<CinematicFrame>({ progress: current.current, altitudeKm: 8, elapsedSeconds: 0, sunDirection: new Vector3(-.3801334253, .7631884173, .5225342273).normalize() });
+  const frame = useRef<CinematicFrame>({ progress: current.current, altitudeKm: 8, elapsedSeconds: 0, sunDirection: new Vector3(-.13,.51,-.85).normalize() });
   const vectors = useMemo(() => ({ position: new Vector3(), look: new Vector3(), scratch: new Vector3(), offset: new Vector3(), right: new Vector3(), recordingOffset: new Vector3(), recording: createRecordingPlaybackSample(), suspension: createScrollSuspension(), pose: createFlightDynamicsPose(), cameraPose: createFlightDynamicsPose(), lightTarget: new Object3D() }), []);
   const keyLight = useRef<DirectionalLight>(null);
   const pointerLook = useRef({ x: 0, y: 0 });
+  const focus = useMemo(()=>({
+    active:0, anchors:createPayloadRevealAnchors(), local:new Vector3(), world:new Vector3(), axis:new Vector3(0,1,0),
+  }), []);
   const sample = useMemo(() => ({ fov: 30, altitudeKm: 8, shot: 0, screenX: .72, screenY: .5 }), []);
   const gpuRenderer = useMemo(() => {
+    if (!import.meta.env.DEV) return "WebGL2";
     const context = gl.getContext();
     const debug = context.getExtension("WEBGL_debug_renderer_info");
     return debug ? String(context.getParameter(debug.UNMASKED_RENDERER_WEBGL)) : "WebGL2";
@@ -76,7 +83,7 @@ function World({ progress, presentedProgress, active, archive, pointer, onReady,
   }, [progress, active, invalidate]);
   useFrame((_, delta) => {
     const playing = active;
-    if (playing && running.current) {
+    if (import.meta.env.DEV && playing && running.current) {
       const timing = timings.current;
       timing.samples[timing.count % timing.samples.length] = delta * 1000;
       timing.count++;
@@ -112,12 +119,35 @@ function World({ progress, presentedProgress, active, archive, pointer, onReady,
     }
     frame.current.recordingTranslationVector3 = vectors.recordingOffset;
     sampleCinematicCamera(p, portraitComposition, vectors.position, vectors.look, sample, vectors.cameraPose, vectors.scratch);
-    if (inspection) {
-      pointerLook.current.x = MathUtils.damp(pointerLook.current.x, pointer.current.x, 4, dt);
-      pointerLook.current.y = MathUtils.damp(pointerLook.current.y, pointer.current.y, 4, dt);
-      vectors.offset.subVectors(vectors.position, vectors.look).applyAxisAngle(vectors.scratch.set(0, 1, 0), pointerLook.current.x * .08);
-      vectors.offset.y += pointerLook.current.y * .025;
+    // Keep pointer parallax separate from absolute scroll position. During
+    // inspection aim at the actual wind-transformed board in the GLB cutaway.
+    pointerLook.current.x = MathUtils.damp(pointerLook.current.x, pointer.current.x, 5.5, dt);
+    pointerLook.current.y = MathUtils.damp(pointerLook.current.y, pointer.current.y, 5.5, dt);
+    const inspectWeight = MathUtils.smoothstep(p,.395,.426) * (1-MathUtils.smoothstep(p,.515,.545));
+    focus.active = MathUtils.damp(focus.active,selected ? 1:0,8.8,dt);
+    const focusAmount = focus.active * inspectWeight;
+    if (focusAmount > .001) {
+      if (selected) {
+        const target = samplePayloadRevealAnchors(p,focus.anchors)[selected];
+        focus.local.lerp(target,1-Math.exp(-dt*12));
+      }
+      focus.world.copy(focus.local).applyQuaternion(vectors.pose.payloadQuaternion).add(vectors.pose.payloadPosition);
+      vectors.offset.subVectors(vectors.position,vectors.look);
+      vectors.look.lerp(focus.world,focusAmount*.67);
+      vectors.offset.multiplyScalar(1-focusAmount*(portraitComposition ? .19 : .25));
+      vectors.offset.applyAxisAngle(focus.axis,-.34*focusAmount);
       vectors.position.copy(vectors.look).add(vectors.offset);
+    }
+    const hover = (1-MathUtils.smoothstep(p,.73,.8)) + MathUtils.smoothstep(p,.965,1);
+    if (hover > 0) {
+      // Translate the framing subtly on wide shots. Moving the view offset
+      // avoids dragging the tether away from either of its attachment points.
+      const close = MathUtils.smoothstep(p,.245,.31)*(1-MathUtils.smoothstep(p,.69,.77));
+      vectors.offset.subVectors(vectors.position, vectors.look).applyAxisAngle(focus.axis,pointerLook.current.x*(.019+.16*close)*hover);
+      vectors.offset.y += pointerLook.current.y * (.058+.024*close)*hover;
+      vectors.position.copy(vectors.look).add(vectors.offset);
+      sample.screenX -= pointerLook.current.x*hover*.009;
+      sample.screenY -= pointerLook.current.y*hover*.007;
     }
     camera.position.copy(vectors.position);
     camera.lookAt(vectors.look);
@@ -128,13 +158,19 @@ function World({ progress, presentedProgress, active, archive, pointer, onReady,
     perspective.setViewOffset(size.width, size.height, -(screenX - .5) * size.width, -(screenY - .5) * size.height, size.width, size.height);
     perspective.updateProjectionMatrix();
     camera.updateMatrixWorld();
+    const marker = pin.current;
+    if (marker && selected && focusAmount > .05) {
+      const projected = vectors.scratch.copy(focus.anchors[selected]).applyQuaternion(vectors.pose.payloadQuaternion).add(vectors.pose.payloadPosition).project(camera);
+      marker.style.transform = `translate3d(${(projected.x+1)*size.width*.5}px,${(1-projected.y)*size.height*.5}px,0)`;
+      marker.style.opacity = String(focusAmount);
+    } else if (marker && marker.style.opacity!=="0") marker.style.opacity="0";
     frame.current.progress = p;
     if (rigMounted.current) presentedProgress.set(p);
     frame.current.altitudeKm = sample.altitudeKm;
     vectors.lightTarget.position.copy(vectors.pose.payloadPosition);
     if (keyLight.current) keyLight.current.position.copy(vectors.pose.payloadPosition).addScaledVector(frame.current.sunDirection, 80);
     count.current++;
-    if (wrapper.current) {
+    if (wrapper.current && import.meta.env.DEV && count.current % 15 === 0) {
       const node = wrapper.current;
       if (!node.dataset.gpuRenderer) node.dataset.gpuRenderer = gpuRenderer;
       node.dataset.renderCount = String(count.current);
@@ -173,9 +209,12 @@ function World({ progress, presentedProgress, active, archive, pointer, onReady,
     <Suspense fallback={null}><CinematicEarth frame={frame} /></Suspense>
     <Suspense fallback={<hemisphereLight args={["#b7d2ee", "#18263b", .45]} />}><EnvironmentLighting /></Suspense>
     <primitive object={vectors.lightTarget} />
-    <directionalLight ref={keyLight} target={vectors.lightTarget} intensity={3.3} color="#fff8ed" castShadow shadow-mapSize={[1024, 1024]} shadow-camera-left={-.85} shadow-camera-right={.85} shadow-camera-top={.85} shadow-camera-bottom={-.85} shadow-camera-near={1} shadow-camera-far={120} shadow-bias={-.0001} shadow-normalBias={.0006} />
+    <hemisphereLight args={["#b5d0ff","#1a3c81",.64]} />
+    <directionalLight position={[-8,13,8]} target={vectors.lightTarget} color="#d8edff" intensity={.64} />
+    <directionalLight ref={keyLight} target={vectors.lightTarget} intensity={3.85} color="#ffdfb3" castShadow shadow-mapSize={[1024, 1024]} shadow-camera-left={-.85} shadow-camera-right={.85} shadow-camera-top={.85} shadow-camera-bottom={-.85} shadow-camera-near={1} shadow-camera-far={120} shadow-bias={-.0001} shadow-normalBias={.0006} />
     <Suspense fallback={null}><CinematicTrain frame={frame} onReady={handleRigReady} /></Suspense>
     <FlightClouds frame={frame} />
+    <RadioField frame={frame} />
     <RecordedTrajectory frame={frame} data={archive} />
   </>;
 }

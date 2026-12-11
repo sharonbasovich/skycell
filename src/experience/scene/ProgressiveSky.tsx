@@ -1,3 +1,4 @@
+import { stratosphere } from "./stratosphere";
 import { useEffect, useMemo, type MutableRefObject } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Matrix3, Matrix4, PlaneGeometry, ShaderMaterial, Vector3 } from "three";
@@ -25,6 +26,7 @@ uniform vec3 uSunDirection;
 const float R = 6371.0;
 const vec3 BETA_R = vec3(.0058, .0135, .0331);
 
+${stratosphere}
 void main() {
   vec4 view = uProjectionInverse * vec4(vNdc, 1.0, 1.0);
   vec3 ray = normalize(uCameraRotation * (view.xyz / max(view.w, .000001)));
@@ -60,7 +62,7 @@ void main() {
   float forward = max(cosine, 0.0);
   forward *= forward; forward *= forward; forward *= forward;
   scattering += vec3(.035, .028, .019) * forward * (1.0 - transmission) * daylight;
-  gl_FragColor = vec4(max(base * transmission + scattering, vec3(0.0)), 1.0);
+  gl_FragColor = vec4(stratosphere(max(base * transmission + scattering, vec3(0.0)),ray,altitude,mu),1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;

@@ -1,4 +1,5 @@
-import { Component, type ReactNode, useMemo, useState } from "react";
+import { Component, type ReactNode, useEffect, useMemo, useState } from "react";
+import { SRGBColorSpace, TextureLoader, type Texture } from "three";
 import { Canvas } from "@react-three/fiber";
 import { Html, Line, OrbitControls } from "@react-three/drei";
 import {
@@ -120,6 +121,30 @@ class SceneBoundary extends Component<
   }
 }
 
+/** The same regional Landsat/WELD composite as the story, clipped to the
+ * dashboard's local east/north projection. An optional background only. */
+function Terrain({size,center}:{size:number;center:ProcessedTrajectoryData["center"]}) {
+  const [map,setMap]=useState<Texture|null>(null);
+  useEffect(()=>{
+    const u = (center.lon+71.6)/1.8, v = (center.lat-41.3)/1.8;
+    const w = size/(1.8*111*Math.cos(center.lat*Math.PI/180)), h = size/(1.8*111);
+    if (u-w/2<0||u+w/2>1||v-h/2<0||v+h/2>1) return;
+    let live = true;
+    const texture = new TextureLoader().load("/textures/cinematic/landsat-detail-2048.webp",loaded=>{
+      if (!live) return;
+      loaded.colorSpace=SRGBColorSpace;
+      loaded.repeat.set(w,h);
+      loaded.offset.set(u-w/2,v-h/2);
+      setMap(loaded);
+    },undefined,()=>{ if(live) setMap(null); });
+    return ()=>{live=false;texture.dispose();};
+  },[size,center]);
+  return map ? <mesh rotation={[-Math.PI/2,0,0]} position={[0,-.06,0]}>
+    <planeGeometry args={[size,size]} />
+    <meshBasicMaterial map={map} transparent opacity={.7} toneMapped={false} />
+  </mesh>:null;
+}
+
 function FlightScene({ data, point, index }: Props) {
   const path = useMemo(
     () => data.points.map((observation) => projected(observation, data)),
@@ -133,12 +158,11 @@ function FlightScene({ data, point, index }: Props) {
       ),
     [data],
   );
-  const completed = splitTrajectory([
+  const completed = useMemo(() => splitTrajectory([
     ...data.points.slice(0, index + 1),
-    point,
   ]).map((segment) =>
     segment.map((observation) => projected(observation, data)),
-  );
+  ), [data, index]);
   const horizontalExtent = Math.max(
     10,
     ...path.flatMap(([x, , z]) => [Math.abs(x), Math.abs(z)]),
@@ -164,21 +188,22 @@ function FlightScene({ data, point, index }: Props) {
     [distance, top],
   );
   return (
-    <Canvas camera={camera} dpr={[1, 1.5]}>
+    <Canvas camera={camera} frameloop="demand" dpr={[1, 1.35]}>
       <color attach="background" args={["#0b1220"]} />
       <ambientLight intensity={1} />
       <directionalLight position={[10, 30, 20]} intensity={1.5} />
-      <gridHelper args={[size, size / 5, "#475569", "#243246"]} />
+      <Terrain size={size} center={data.center} />
+      <gridHelper args={[size, size / 5, "#627f9d", "#334962"]} />
       {segments.map(
         (segment, i) =>
           segment.length > 1 && (
             <Line
               key={`path-${i}`}
               points={segment}
-              color="#38bdf8"
-          lineWidth={2}
+              color="#86caff"
+              lineWidth={2}
               transparent
-          opacity={0.65}
+              opacity={0.42}
             />
           ),
       )}
@@ -188,11 +213,13 @@ function FlightScene({ data, point, index }: Props) {
             <Line
               key={`completed-${i}`}
               points={segment}
-              color="#38bdf8"
+              color="#ffd4a0"
               lineWidth={3}
             />
           ),
       )}
+      {point.timestamp > data.points[index].timestamp && point.timestamp - data.points[index].timestamp <= 60_000 &&
+        <Line points={[path[index],current]} color="#ffd4a0" lineWidth={3} />}
       <Line
         points={[[current[0], 0, current[2]], current]}
         color="#94a3b8"
@@ -273,7 +300,7 @@ export default function TrajectoryVisualization(props: Props) {
   const fallback = <GroundTrack {...props} />;
   return (
     <section
-      className="overflow-hidden rounded-2xl border border-border/70 bg-[#0b1220]"
+      className="isolate overflow-hidden rounded-2xl border border-border/70 bg-[#0b1220]"
       aria-label="Flight trajectory"
     >
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 px-5 py-4">
@@ -318,9 +345,9 @@ export default function TrajectoryVisualization(props: Props) {
         )}
       </div>
       <p className="border-t border-border/60 px-5 py-3 text-xs leading-relaxed text-muted-foreground">
-        Short intervals interpolate position; gaps over 60 seconds hold the last
+        Short intervals interpolate position. Gaps over 60 seconds hold the last
         observation and break the path.
-        {!groundView && " Grid height 0 represents recorded altitude 0."}
+        {!groundView && " The grid sits at sea level. Terrain imagery comes from NASA’s historical Landsat composite."}
       </p>
     </section>
   );

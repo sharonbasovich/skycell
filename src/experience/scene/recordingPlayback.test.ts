@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { STORY_STOPS } from "../storyTiming";
 import { parseCSVText, type ProcessedTrajectoryData, type TrajectoryPoint } from "../../utils/csvDataUtils";
 import { buildRecordingGeometry, projectRecordedObservation, RECORDING_ORIGIN } from "./recordingGeometry";
 import { createRecordingPlaybackSample, sampleRecordingPlayback } from "./recordingPlayback";
@@ -25,9 +26,16 @@ describe("scroll-driven estimated recording", () => {
     expect(sample.timestamp).toBe(actual.points[0].timestamp);
     expect(sample.position.toArray()).toEqual(projectRecordedObservation(actual.points[0], actual.center));
     sampleRecordingPlayback(actual, 8, sample);
-    expect(sample.timestamp).toBe(actual.points[124].timestamp);
-    expect(sample.position.toArray()).toEqual(projectRecordedObservation(actual.points[124], actual.center));
+    expect(sample.timestamp).toBe(actual.points[331].timestamp);
+    expect(sample.position.toArray()).toEqual(projectRecordedObservation(actual.points[331], actual.center));
     expect(sample.estimated).toBe(false);
+  });
+
+  it("lands on the true peak observation when jumping to the recording chapter", () => {
+    const peak = readRecordingAt(actual, recordingPhase(STORY_STOPS[5]));
+    expect(peak.interpolated).toBe(false);
+    expect(peak.altitude).toBe(29_904);
+    expect(peak.timestamp).toBe(new Date("2025-06-21T18:47:21Z").getTime());
   });
 
   it("linearly fills a long internal gap and labels it without mutating or inventing recorded rows", () => {
@@ -52,7 +60,7 @@ describe("scroll-driven estimated recording", () => {
 
   it("passes through every real fix, preserving native altitude and the recorded peak", () => {
     const sample = createRecordingPlaybackSample(), readout = createRecordingReadout();
-    const first = actual.points[0].timestamp, duration = actual.points[124].timestamp - first;
+    const first = actual.points[0].timestamp, duration = actual.points[331].timestamp - first;
     for (let index = 0; index < actual.points.length; index++) {
       const native = actual.points[index], phase = (native.timestamp - first) / duration;
       sampleRecordingPlayback(actual, phase, sample);
@@ -66,7 +74,7 @@ describe("scroll-driven estimated recording", () => {
       expect(readout.altitude).toBe(sample.altitude);
     }
     const peak = actual.points.reduce((best, item) => item.altitude > best.altitude ? item : best);
-    expect(readRecordingAt(actual, (peak.timestamp - first) / duration).altitude).toBe(29_510);
+    expect(readRecordingAt(actual, (peak.timestamp - first) / duration).altitude).toBe(29_904);
   });
 
   it("is reversible and bounded while reusing vectors, with no overshoot across estimated joins", () => {

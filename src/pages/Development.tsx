@@ -1,6 +1,5 @@
 import { Link } from "react-router-dom";
-import { ArrowRight, ArrowUpRight, Cable, Radio } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { ArrowUpRight, Plus } from "lucide-react";
 import MissionReveal from "@/components/MissionReveal";
 
 const entries = [
@@ -60,194 +59,47 @@ const entries = [
 ];
 
 const Development = () => (
-  <div>
-    <section className="border-b border-border">
-      <div className="mx-auto grid max-w-6xl items-center gap-10 px-5 py-12 md:grid-cols-[1.15fr_0.85fr] md:px-8 md:py-16">
-        <div>
-          <p className="mb-4 font-mono text-xs uppercase tracking-[0.18em] text-primary">
-            Engineering / APEX 2025
-          </p>
-          <h1 className="text-4xl font-semibold tracking-[-0.035em] md:text-5xl">
-            The build behind
-            <br />
-            the balloon.
-          </h1>
-          <p className="mt-6 max-w-xl text-base leading-relaxed text-muted-foreground">
-            A student experiment spanning Python, GPS parsing, Meshtastic
-            radios, payload assembly, and ground software. These notes preserve
-            the team's path from its first proposal to flight.
-          </p>
-          <Button asChild variant="outline" className="mt-6">
-            <Link to="/dashboard">
-              Explore the flight recording <ArrowRight size={16} />
-            </Link>
-          </Button>
-        </div>
-        <figure>
-          <img
-            src="/gallery/1000004195.jpg"
-            alt="SkyCell payload electronics and radio hardware being assembled on a workbench."
-            width="600"
-            height="480"
-            className="h-[280px] w-full rounded-xl border border-border object-cover md:h-[340px]"
-          />
-          <figcaption className="mt-3 font-mono text-[11px] text-muted-foreground">
-            Payload assembly / June 2025
-          </figcaption>
-        </figure>
+  <article className="field-notes">
+    <section className="journal-intro">
+      <div>
+        <h1>Building<br/>SkyCell</h1>
+        <p>Four students from the US and Canada spent three months building an airborne radio relay. On June 21, 2025, we launched it over Massachusetts.</p>
+        <Link to="/dashboard" className="flight-text-link">Replay the flight <ArrowUpRight size={17}/></Link>
       </div>
+      <figure>
+        <img src="/gallery/hardware-electronics-1600.webp" alt="SkyCell’s flight electronics, exposed wiring and power converter on the workbench." width="1200" height="1600"/>
+        <figcaption>Flight electronics before packaging</figcaption>
+      </figure>
     </section>
-    <section className="mx-auto max-w-6xl px-5 py-14 md:px-8 md:py-20">
-      <MissionReveal className="mb-8 max-w-2xl">
-        <p className="mb-3 font-mono text-xs uppercase tracking-[0.18em] text-primary">
-          System boundaries
-        </p>
-        <h2 className="text-3xl font-semibold tracking-tight">
-          One mission. Two codebases.
-        </h2>
-        <p className="mt-4 leading-relaxed text-muted-foreground">
-          The deployed website is the mission archive and browser replay. The
-          onboard and ground-station programs live in the team's companion
-          repository.
-        </p>
+    <section className="journal-pair">
+      <MissionReveal><h2>On board</h2>
+        <p>Python parsed GPS readings, packaged the measurements and sent them over Meshtastic. The ground station listened for packets and logged what arrived.</p>
+        <a className="flight-text-link" href="https://github.com/knivier/SkyCell" target="_blank" rel="noreferrer">Flight software <ArrowUpRight size={17}/></a>
       </MissionReveal>
-      <div className="grid gap-5 md:grid-cols-2">
-        <MissionReveal className="rounded-xl border border-border bg-card p-6">
-          <Radio size={24} className="mb-5 text-primary" />
-          <h3 className="text-xl font-semibold">Mission software & hardware</h3>
-          <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-            Python tools for GPS / NMEA parsing, telemetry packets, Meshtastic
-            connections, and ground logging, alongside the team's hardware
-            documentation.
-          </p>
-          <a
-            href="https://github.com/knivier/SkyCell"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-5 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-primary hover:underline"
-          >
-            Flight & ground-station repository <ArrowUpRight size={15} />
-          </a>
-        </MissionReveal>
-        <MissionReveal
-          delay={0.06}
-          className="rounded-xl border border-border bg-card p-6"
-        >
-          <Cable size={24} className="mb-5 text-primary" />
-          <h3 className="text-xl font-semibold">Website & flight replay</h3>
-          <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-            A React / TypeScript application that loads archived APEX tracker
-            data and presents synchronized telemetry charts, playback controls,
-            and a Three.js trajectory.
-          </p>
-          <a
-            href="https://github.com/sharonbasovich/skycell"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-5 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-primary hover:underline"
-          >
-            Website & demo repository <ArrowUpRight size={15} />
-          </a>
-        </MissionReveal>
-      </div>
-    </section>
-    <section className="border-y border-border bg-muted/40">
-      <div className="mx-auto max-w-6xl px-5 py-14 md:px-8 md:py-20">
-        <MissionReveal className="mb-9 max-w-2xl">
-          <p className="mb-3 font-mono text-xs uppercase tracking-[0.18em] text-primary">
-            Flight lessons
-          </p>
-          <h2 className="text-3xl font-semibold tracking-tight">
-            What the flight taught us.
-          </h2>
-          <p className="mt-4 leading-relaxed text-muted-foreground">
-            A proof of concept comes with constraints. The team's post-flight
-            notes explain where the hardware worked and where the next iteration
-            needs attention.
-          </p>
-        </MissionReveal>
-        <div className="grid gap-8 md:grid-cols-2">
-          <MissionReveal>
-            <p className="font-mono text-xs text-primary">
-              01 / Power delivery
-            </p>
-            <h3 className="mb-3 mt-3 text-xl font-semibold">
-              Budget for startup current.
-            </h3>
-            <p className="text-sm leading-relaxed text-muted-foreground">
-              The initial buck-converter setup caused brownouts during startup.
-              A power-bank workaround got the payload into the air, but reduced
-              its operating time. Reliable power delivery is part of the
-              communications problem.
-            </p>
-          </MissionReveal>
-          <MissionReveal delay={0.06}>
-            <p className="font-mono text-xs text-primary">
-              02 / Radio reliability
-            </p>
-            <h3 className="mb-3 mt-3 text-xl font-semibold">
-              A connection is only the beginning.
-            </h3>
-            <p className="text-sm leading-relaxed text-muted-foreground">
-              The team observed a long-range node connection, but received only
-              a few payload packets. Antenna arrangement, sending frequency, and
-              power continuity mattered more than a range number alone.
-            </p>
-          </MissionReveal>
-        </div>
-        <a
-          href="https://github.com/knivier/SkyCell#readme"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mt-8 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-primary hover:underline"
-        >
-          Read the team's flight notes <ArrowUpRight size={15} />
-        </a>
-      </div>
-    </section>
-    <section className="mx-auto max-w-4xl px-5 py-14 md:px-8 md:py-20">
-      <MissionReveal className="mb-8">
-        <p className="mb-3 font-mono text-xs uppercase tracking-[0.18em] text-primary">
-          March — June 2025
-        </p>
-        <h2 className="text-3xl font-semibold tracking-tight">
-          Team build log.
-        </h2>
-        <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
-          Milestones from the original project notes and launch photo archive.
-        </p>
+      <MissionReveal delay={.07}><h2>On screen</h2>
+        <p>We built the replay with React, TypeScript and Three.js. It uses the event’s independent APEX-2-T tracker archive. The 915 MHz mesh carried our separate payload data.</p>
+        <a className="flight-text-link" href="https://github.com/sharonbasovich/skycell" target="_blank" rel="noreferrer">Website source <ArrowUpRight size={17}/></a>
       </MissionReveal>
-      <div className="divide-y divide-border border-y border-border">
-        {entries.map((entry, index) => (
-          <details key={entry.date} open={index === 0} className="group">
-            <summary className="flex min-h-16 cursor-pointer list-none flex-wrap items-center gap-2 py-5 sm:flex-nowrap sm:gap-8">
-              <span className="w-40 shrink-0 font-mono text-xs text-muted-foreground">
-                {entry.date}
-              </span>
-              <span className="flex-1 text-sm font-semibold">
-                {entry.title}
-              </span>
-              <span
-                aria-hidden="true"
-                className="ml-auto font-mono text-primary group-open:hidden"
-              >
-                +
-              </span>
-              <span
-                aria-hidden="true"
-                className="ml-auto hidden font-mono text-primary group-open:block"
-              >
-                −
-              </span>
-            </summary>
-            <p className="pb-6 text-sm leading-relaxed text-muted-foreground sm:pl-48">
-              {entry.content}
-            </p>
-          </details>
-        ))}
-      </div>
     </section>
-  </div>
+    <section className="journal-intro journal-rig" id="lessons">
+      <figure>
+        <img loading="lazy" src="/gallery/hardware-enclosure-1600.webp" alt="SkyCell’s insulated enclosure and antenna." width="1600" height="1200"/>
+        <figcaption>The radio antenna and foam enclosure</figcaption>
+      </figure>
+      <MissionReveal>
+        <h2>What the flight taught us</h2>
+        <p>Our first buck converter caused brownouts during startup. A power bank got the payload airborne at the cost of a shorter operating window.</p>
+        <p>We established a 70 km radio link, but received only a few packets. To keep a link usable over time, we’d revisit antenna placement, transmission intervals and power delivery together.</p>
+        <a href="https://github.com/knivier/SkyCell#readme" className="flight-text-link" target="_blank" rel="noreferrer">Flight notes <ArrowUpRight size={17}/></a>
+      </MissionReveal>
+    </section>
+    <section className="journal-log">
+      <MissionReveal><h2>Build log</h2></MissionReveal>
+      <div>{entries.map((entry,index)=><details key={entry.date} open={index===0}>
+        <summary><span>{entry.date}</span><strong>{entry.title}</strong><Plus size={20} aria-hidden="true" /></summary>
+        <p>{entry.content}</p>
+      </details>)}</div>
+    </section>
+  </article>
 );
-
 export default Development;

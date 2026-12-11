@@ -77,15 +77,15 @@ describe("archived telemetry parsing", () => {
       readFileSync(new URL("../../public/data.csv", import.meta.url), "utf8"),
     );
     expect(data.source).toEqual({
-      rows: 125,
+      rows: 332,
       rejected: 0,
       duplicates: 0,
       callsigns: ["APEX-2-T"],
     });
-    expect(data.bounds.alt.max).toBe(29510);
+    expect(data.bounds.alt.max).toBe(29904);
     expect(data.points[0].datetime).toBe("2025-06-21T18:11:06.000Z");
-    expect(data.points.at(-1)?.datetime).toBe("2025-06-21T19:17:21.000Z");
-    expect(flightDuration(data.points)).toBe(3975000);
+    expect(data.points.at(-1)?.datetime).toBe("2025-06-21T19:24:51.000Z");
+    expect(flightDuration(data.points)).toBe(4425000);
     expect(
       data.points.every(
         (point, index) =>

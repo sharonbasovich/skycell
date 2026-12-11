@@ -1,4 +1,4 @@
-import { Github } from "lucide-react";
+import { Github, ArrowUpRight } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import type { MouseEvent } from "react";
 
@@ -9,18 +9,33 @@ export default function ExperienceHeader() {
     const anchor = document.getElementById(id);
     if (!anchor) return;
     event.preventDefault();
+    if (anchor.classList.contains("story-static-chapter")) {
+      anchor.scrollIntoView({ behavior: "instant" });
+      return;
+    }
     window.scrollTo({ top: anchor.getBoundingClientRect().top + scrollY, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
   };
   return (
     <header className={`sky-header${pathname !== "/" ? " sky-header-solid" : ""}`}>
-      <Link className="sky-brand" to="/" aria-label="SkyCell home">
-        <svg viewBox="0 0 26 32" fill="none" aria-hidden="true"><circle cx="13" cy="8" r="6" stroke="currentColor" strokeWidth="1.5" /><path d="M13 14v10" stroke="currentColor" strokeWidth="1.5" /><rect x="9" y="24" width="8" height="6" rx="1" stroke="currentColor" strokeWidth="1.5" /></svg>
-        SkyCell
+      <Link className="sky-brand" to="/" onClick={event=>travel(event,"ascent")} aria-label="SkyCell home">
+        <svg viewBox="0 0 42 42" fill="none" stroke="currentColor" strokeLinecap="round" aria-hidden="true">
+          <g transform="rotate(30 21 21)">
+            <path d="M28 4a18 18 0 1 0 0 34M33 7a18 18 0 0 1 0 28" strokeWidth="1.7" />
+            <path d="M20 10a11 11 0 0 0 0 22M24 10.35a11 11 0 0 1 0 21.3" strokeWidth="2.3" />
+            <circle cx="21" cy="21" r="4.5" fill="currentColor" stroke="none" />
+          </g>
+        </svg>
+        <span>SkyCell</span>
       </Link>
       <nav aria-label="Main navigation">
         <Link to="/#ascent" onClick={event => travel(event, "ascent")}>Flight</Link>
         <Link to="/#hardware" onClick={event => travel(event, "hardware")}>Payload</Link>
-        <Link to="/#flight-archive" onClick={event => travel(event, "flight-archive")}>Recording</Link>
+        <Link to="/development" className="log-nav">Build log</Link>
+      </nav>
+      <div className="sky-actions">
+        {pathname==="/dashboard"
+          ? <Link className="nav-replay" to="/#flight-archive">Story<ArrowUpRight size={16} strokeWidth={1.65} /></Link>
+          : <Link className="nav-replay" to="/dashboard">Replay<ArrowUpRight size={16} strokeWidth={1.65} /></Link>}
         <a
           className="sky-header-github"
           href="https://github.com/sharonbasovich/skycell"
@@ -30,7 +45,7 @@ export default function ExperienceHeader() {
         >
           <Github aria-hidden="true" size={19} />
         </a>
-      </nav>
+      </div>
     </header>
   );
 }

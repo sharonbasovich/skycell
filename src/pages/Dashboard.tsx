@@ -7,11 +7,11 @@ import {
   Database,
   Pause,
   Play,
-  Radio,
+  ArrowLeft,
   RotateCcw,
   Route,
 } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import TelemetryGraphs from "@/components/dashboard/TelemetryGraphs";
 import { useFlightReplay } from "@/hooks/use-flight-replay";
 import {
@@ -39,6 +39,15 @@ export default function Dashboard() {
   const [attempt, setAttempt] = useState(0);
   const points = data?.points ?? EMPTY_POINTS;
   const replay = useFlightReplay(points);
+  const [search] = useSearchParams();
+  const startMs = Number(search.get("at"));
+  const { duration, seek } = replay;
+  useEffect(() => {
+    if (duration > 0 && Number.isFinite(startMs)) seek(startMs);
+  }, [duration, seek, startMs]);
+  const peakMs = useMemo(() => points.length
+    ? points.reduce((best, point) => best.altitude >= point.altitude ? best : point).timestamp - points[0].timestamp
+    : 0, [points]);
   const distance = useMemo(() => groundDistance(points), [points]);
   const largestGap = useMemo(
     () =>
@@ -88,30 +97,16 @@ export default function Dashboard() {
     "inline-flex items-center justify-center gap-2 rounded-lg border border-border px-3 py-2.5 text-sm transition-colors hover:bg-white/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-40";
 
   return (
-    <div className="min-h-screen pt-10 pb-16">
-      <div className="container mx-auto max-w-7xl px-4 sm:px-6">
-        <div className="mb-8 flex flex-wrap items-start justify-between gap-5">
-          <div className="max-w-2xl">
-            <div className="mb-3 flex items-center gap-2 text-xs uppercase tracking-[0.15em] text-sky-400">
-              <Radio size={14} /> Archived APEX tracker data
-            </div>
-            <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
-              Replay the flight.
-            </h1>
-            <p className="mt-3 max-w-xl text-sm leading-6 text-muted-foreground">
-              Explore a recorded June 21, 2025 APEX flight through synchronized
-              telemetry plots and a 3D trajectory. This is an archive replay,
-              separate from the SkyCell payload’s 915 MHz Meshtastic telemetry.
-            </p>
+    <div className="replay-page">
+      <div className="flight-lab">
+        <div className="replay-head">
+          <div>
+            <h1>Flight replay</h1>
+            <p>June 21, 2025 · APEX-2-T tracker via SondeHub</p>
           </div>
-          <a
-            href="https://github.com/sharonbasovich/skycell"
-            target="_blank"
-            rel="noreferrer"
-            className={buttonClass}
-          >
-            View source <ArrowUpRight size={15} />
-          </a>
+          <Link to={duration ? `/?phase=${(replay.elapsed / duration).toFixed(6)}#flight-archive` : "/#flight-archive"} className="flight-text-link">
+            <ArrowLeft size={17} /> Return to the flight
+          </Link>
         </div>
 
         {loading && (
@@ -141,32 +136,32 @@ export default function Dashboard() {
 
         {!loading && !error && data && current && (
           <>
-            <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div className="flight-metrics">
               {[
                 {
-                  title: "Peak recorded altitude",
-                  value: `${(data.bounds.alt.max / 1000).toFixed(2)} km`,
+                  title: "Peak altitude",
+                  value: `${(data.bounds.alt.max / 1000).toFixed(3)} km`,
                   icon: <ArrowUpRight size={16} />,
                 },
                 {
-                  title: "Recorded time span",
+                  title: "Recording length",
                   value: formatDuration(replay.duration),
                   icon: <Clock3 size={16} />,
                 },
                 {
-                  title: "Sampled ground track",
+                  title: "Ground track",
                   value: `${(distance / 1000).toFixed(1)} km`,
                   icon: <Route size={16} />,
                 },
                 {
-                  title: "Unique observations",
+                  title: "Observations",
                   value: points.length.toLocaleString(),
                   icon: <Database size={16} />,
                 },
               ].map((metric) => (
                 <div
                   key={metric.title}
-                  className="rounded-xl border border-border/70 bg-card/40 p-4 sm:p-5"
+                  className="flight-metric"
                 >
                   <div className="mb-3 flex items-center justify-between gap-2 text-xs text-muted-foreground">
                     <span>{metric.title}</span>
@@ -180,10 +175,10 @@ export default function Dashboard() {
             </div>
 
             <section
-              className="mb-6 rounded-2xl border border-sky-400/25 bg-sky-400/[0.04] p-4 sm:p-5"
+              className="time-console"
               aria-label="Flight replay controls"
             >
-              <div className="flex flex-wrap items-center gap-3">
+              <div className="time-buttons">
                 <button
                   onClick={replay.toggle}
                   disabled={!replay.duration}
@@ -209,7 +204,7 @@ export default function Dashboard() {
                   className="flex items-center gap-2 text-xs text-muted-foreground"
                   htmlFor="replay-speed"
                 >
-                  Speed
+                  <span className="sr-only">Speed</span>
                   <select
                     id="replay-speed"
                     value={replay.speed}
@@ -225,7 +220,8 @@ export default function Dashboard() {
                     ))}
                   </select>
                 </label>
-                <div className="ml-auto text-right">
+                <button className={buttonClass} onClick={() => { if(replay.isPlaying) replay.toggle(); seek(peakMs); }}>Jump to peak</button>
+                <div className="time-display">
                   <p className="text-sm font-medium tabular-nums">
                     {formatUTC(current.timestamp)}{" "}
                     <span className="text-xs text-muted-foreground">UTC</span>
@@ -255,7 +251,8 @@ export default function Dashboard() {
                 onPointerDown={() => {
                   if (replay.isPlaying) replay.toggle();
                 }}
-                className="mt-5 h-5 w-full cursor-pointer accent-sky-400"
+                className="time-scrub"
+                style={{ backgroundSize: `${replay.elapsed / (replay.duration || 1) * 100}% 2px` }}
                 aria-valuetext={`${formatUTC(current.timestamp)} UTC`}
               />
               <div className="mt-1 flex justify-between text-[11px] tabular-nums text-muted-foreground">
@@ -276,7 +273,7 @@ export default function Dashboard() {
               )}
             </section>
 
-            <div className="grid items-start gap-5 lg:grid-cols-[1.1fr_1fr]">
+            <div className="replay-plots">
               <TelemetryGraphs
                 points={points}
                 timestamp={current.timestamp}
@@ -331,14 +328,14 @@ export default function Dashboard() {
             >
               <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold">
-                  Latest recorded tracker sample
+                  Tracker readings
                 </h2>
                 <p className="text-xs text-muted-foreground">
                   {formatUTC(recorded.timestamp)} UTC · sensor values held until
                   the next observation
                 </p>
               </div>
-              <div className="grid grid-cols-2 gap-6 sm:grid-cols-4">
+              <div className="grid grid-cols-2 gap-6 sm:grid-cols-5">
                 {[
                   {
                     title: "Ground speed",
@@ -356,9 +353,14 @@ export default function Dashboard() {
                     unit: "V",
                   },
                   {
-                    title: "Ascent rate",
-                    value: number(recorded.ascent_rate, 1),
-                    unit: "m/s",
+                    title: "Pressure",
+                    value: number(recorded.pressure ?? null, 1),
+                    unit: "hPa",
+                  },
+                  {
+                    title: "Signal to noise",
+                    value: number(recorded.snr ?? null, 1),
+                    unit: "dB",
                   },
                 ].map((metric) => (
                   <div key={metric.title}>
@@ -387,14 +389,10 @@ export default function Dashboard() {
                   <span className="text-foreground">
                     {data.source.callsigns.join(", ") || "not provided"}
                   </span>
-                  . The export contains {data.source.rows} rows;{" "}
-                  {data.source.duplicates} duplicate timestamps and{" "}
-                  {data.source.rejected} invalid observations were excluded. All
-                  timestamps are displayed in UTC.
+                  . The archive contains {data.source.rows} rows. Times are displayed in UTC.
                 </p>
                 <p>
-                  The archive is a partial flight record; its first sample is
-                  already airborne. The longest reception gap is{" "}
+                  This partial archive begins and ends in flight. The longest reception gap is{" "}
                   {formatDuration(largestGap)}. Gaps over 60 seconds break the
                   plotted path and hold the last position during replay.
                   Ground-track distance sums geodesic distances between
@@ -402,9 +400,8 @@ export default function Dashboard() {
                   across gaps.
                 </p>
                 <p>
-                  This visualization uses APEX tracker fields. It does not
-                  represent the SkyCell Meshtastic node’s battery, CPU
-                  temperature, or radio signal strength.
+                  The event tracker used Horus Binary v2 near 432.625 MHz.
+                  SkyCell sent its own packets over a separate 915 MHz Meshtastic link.
                 </p>
                 <div className="flex flex-wrap gap-4">
                   <a

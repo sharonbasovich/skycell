@@ -44,24 +44,24 @@ describe("recorded flight geometry", () => {
     expect(geometry.completeGroundPositions.length).toBe(18);
   });
 
-  it("keeps the real archive's 125 native selections, recorded peak and gap boundaries", () => {
+  it("keeps the real archive's 332 native selections, recorded peak and gap boundaries", () => {
     const data = parseCSVText(readFileSync(new URL("../../../public/data.csv", import.meta.url), "utf8"));
     const geometry = buildRecordingGeometry(data);
-    expect(geometry.pointCount).toBe(125);
-    expect(geometry.bounds.max[1]).toBeCloseTo(20 + 29.51 / 2, 8);
-    const final = projectRecordedObservation(data.points[124], data.center);
-    for (let axis = 0; axis < 3; axis++) expect(geometry.positions[124 * 3 + axis]).toBeCloseTo(final[axis], 5);
+    expect(geometry.pointCount).toBe(332);
+    expect(geometry.bounds.max[1]).toBeCloseTo(20 + 29.904 / 2, 8);
+    const final = projectRecordedObservation(data.points[331], data.center);
+    for (let axis = 0; axis < 3; axis++) expect(geometry.positions[331 * 3 + axis]).toBeCloseTo(final[axis], 5);
     const connected = new Set(geometry.pairs.map(pair => pair[1]));
     for (let index = 1; index < data.points.length; index++) {
       const elapsed = data.points[index].timestamp - data.points[index - 1].timestamp;
       if (elapsed > 60_000) expect(connected.has(index)).toBe(false);
     }
-    expect(geometry.pairs.length + geometry.gapCount).toBe(124);
-    expect(geometry.completePairs.length).toBe(124);
+    expect(geometry.pairs.length + geometry.gapCount).toBe(331);
+    expect(geometry.completePairs.length).toBe(331);
     expect(geometry.estimatedPairs.length).toBe(geometry.gapCount);
-    expect(geometry.completeSegmentPositions.length).toBe(124 * 6);
+    expect(geometry.completeSegmentPositions.length).toBe(331 * 6);
     expect(geometry.gapCount).toBeGreaterThan(0);
-    expect(geometry.positions.length).toBe(375);
+    expect(geometry.positions.length).toBe(996);
   });
 
   it("does not connect duplicate/reversed timestamps and represents an empty archive without infinities", () => {

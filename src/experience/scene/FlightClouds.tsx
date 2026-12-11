@@ -72,15 +72,15 @@ void main() {
     // Keep neighbouring samples correlated along depth so integration preserves
     // clumps rather than averaging the bank into a smooth elliptical wash.
     vec3 lookup = point * vec3(.72, .90, .28) + vec3(vCloud.y, vCloud.y * .37, vCloud.y * .71);
-    float noise = texture(uDensity, lookup).r;
-    float density = max(noise - .39, 0.0) * 6.3 * shape * vCloud.x;
+    float noise = texture(uDensity, lookup).r*.76 + texture(uDensity, lookup*3.8).r*.24;
+    float density = max(noise - .445, 0.0) * 4.9 * shape * vCloud.x;
     float opacity = (1.0 - exp(-density * stepLength * 1.45)) * uVisibility;
     if (!found && opacity > .008) { firstHit = point; found = true; }
     // Shared sun and a shorter light path through the upper cloud surface.
     vec3 normalBase = point / vRadius + vec3(0.0, .0001, 0.0);
     vec3 normal = normalBase * inversesqrt(max(dot(normalBase, normalBase), .00000001));
     float daylight = clamp(dot(normal, sun) * .35 + point.y * .22 + .55, 0.0, 1.0);
-    vec3 light = mix(vec3(.24, .35, .49), vec3(1.24, 1.22, 1.16), daylight);
+    vec3 light = mix(vec3(.012, .034, .09), vec3(.29, .47, .72), daylight);
     radiance += (1.0 - alpha) * opacity * light;
     alpha += (1.0 - alpha) * opacity;
   }
@@ -98,7 +98,7 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
-/** One instanced draw for seven fixed 3D cloud banks along the early ascent. */
+/** One instanced draw for fixed 3D cloud banks along the early ascent. */
 export default function FlightClouds({ frame }: Props) {
   const resources = useMemo(() => {
     // Transparent banks are submitted far-to-near along the initial following

@@ -3,6 +3,7 @@ import { useFrame } from "@react-three/fiber";
 import { AdditiveBlending, MathUtils, Mesh, ShaderMaterial } from "three";
 import type { CinematicFrame } from "./cinematicTypes";
 import { createFlightDynamicsPose, sampleFlightDynamics } from "./flightDynamics";
+import { ANTENNA_TIP } from "./cinematicCamera";
 
 // A diagram of the outgoing signal. The origin follows the physical antenna,
 // while the radiating wavefronts are drawn in its camera-facing plane.
@@ -48,7 +49,8 @@ export default function RadioField({ frame }: {frame:MutableRefObject<CinematicF
     mesh.visible=fade>.001;
     if(!mesh.visible) return;
     sampleFlightDynamics(state.flightProgress??p,state.elapsedSeconds,pose,state.scrollSuspensionVector3);
-    mesh.position.set(-.727,0,0).applyQuaternion(pose.payloadQuaternion).add(pose.payloadPosition);
+    mesh.position.set(...ANTENNA_TIP).applyQuaternion(pose.payloadQuaternion).add(pose.payloadPosition);
+    if (state.recordingTranslationVector3) mesh.position.add(state.recordingTranslationVector3);
     mesh.quaternion.copy(camera.quaternion);
     material.uniforms.gain.value=fade;
     material.uniforms.t.value=state.elapsedSeconds*.69+p*7.;

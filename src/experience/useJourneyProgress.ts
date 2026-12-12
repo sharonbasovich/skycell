@@ -1,4 +1,4 @@
-import { useLayoutEffect, type RefObject } from "react";
+import { useLayoutEffect, useRef, type RefObject } from "react";
 import { useMotionValue, useSpring } from "framer-motion";
 import { journeyTravel, journeyProgress } from "./storyTiming";
 
@@ -11,6 +11,7 @@ export function useJourneyProgress(
   disabled: boolean,
 ) {
   const target = useMotionValue(0);
+  const scrub = useRef<(value: number) => void>(() => {});
   const progress = useSpring(target, {
     stiffness: 185,
     damping: 26,
@@ -24,8 +25,20 @@ export function useJourneyProgress(
     if (disabled || !run || !stage) return;
     let travel = 0,
       origin = 0;
-    const read = () =>
-      target.set(journeyProgress(window.scrollY - origin, travel, stop, window.devicePixelRatio));
+    // A physical CSS pixel spans several seconds in the recording. Retain
+    // the precise scrubbed UTC instant until the page moves off that pixel.
+    let precise: number | null = null;
+    const read = () => {
+      const value = journeyProgress(window.scrollY - origin, travel, precise ?? stop, window.devicePixelRatio);
+      if (value !== precise) precise = null;
+      target.set(value);
+    };
+    scrub.current = value => {
+      precise = value;
+      window.scrollTo({ top: origin + value * travel, behavior: "instant" });
+      target.set(value);
+      progress.jump(value);
+    };
     const measure = () => {
       const rect = run.getBoundingClientRect();
       const span = journeyTravel(rect.height, stage.getBoundingClientRect().height);
@@ -50,5 +63,5 @@ export function useJourneyProgress(
       run.style.removeProperty("--measured-travel");
     };
   }, [disabled, journey, viewport, target, progress, stop]);
-  return progress;
+  return { progress, scrub };
 }

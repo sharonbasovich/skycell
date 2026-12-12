@@ -7,11 +7,23 @@ const RECORDING_APPROACH_START = .69;
 const RECORDING_HOLD_START = .815;
 const HOLDS = [[0, .055], [.125, .205], [.300, .365], [.425, .505], [.570, RECORDING_APPROACH_START], [RECORDING_HOLD_START, .95], [.985, 1]] as const;
 const UP = new Vector3(0, 1, 0);
+export const ANTENNA_TIP = [-.727, .012, -.019] as const;
+
+// The camera follows the train on departure, then the recording. Move the
+// train into the first fix during that handoff and hold through the last fix.
+export function recordingWeight(p: number) {
+  return MathUtils.smootherstep(p, .711, .787) * (1 - MathUtils.smootherstep(p, .961, .985));
+}
+export function recordingOpacity(p: number) {
+  return MathUtils.smootherstep(p, .768, .809) * (1 - MathUtils.smootherstep(p, .950, .964));
+}
 
 // Conservative shell and lifted lid extents in the payload's local frame.
 // Reuse the corners across frames instead of traversing the detailed rig.
 const cutaway = [new Vector3(-.03, .415, -.153)];
+const exterior = [new Vector3(...ANTENNA_TIP), new Vector3(-.03, .185, -.018)];
 for (const x of [-.285, .285]) {
+  for (const y of [-.105,.1]) for (const z of [-.121,.121]) exterior.push(new Vector3(x,y,z));
   for (const y of [-.105,.077]) for (const z of [-.121,.121]) cutaway.push(new Vector3(x,y,z));
   for (const y of [.262,.342]) for (const z of [-.237,.01]) cutaway.push(new Vector3(x,y,z));
 }
@@ -20,19 +32,19 @@ for (const x of [-.285, .285]) {
  * of the worst case. Apply after focus, wind, drag and pointer parallax. */
 export function fitInspection(
   view: Matrix4, sample: CinematicCameraSample, pose: FlightDynamicsPose,
-  width: number, height: number, weight: number, point: Vector3, crop = 0,
+  width: number, height: number, weight: number, point: Vector3, crop = 0, closed = false,
 ) {
   if (weight <= 0 || width <= 0 || height <= 0) return;
   const upright = width <= 700 || width / height < .95;
   const left = upright ? 14 : width*.446;
-  const right = width - Math.max(14, width*.032);
+  const right = width - Math.max(closed ? 19 : 14, width*.032);
   const top = crop + (upright ? Math.max(215, (height-2*crop)*.35) : height <= 530 ? 58 : 78);
   const bottom = height - crop - (upright ? 133 : height <= 530 ? 53 : 68);
   if (bottom-top < 80 || right-left < 80) return;
   const tangent = Math.tan(MathUtils.degToRad(sample.fov)*.5);
   const focal = height / (2*tangent);
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-  for (const corner of cutaway) {
+  for (const corner of closed ? exterior : cutaway) {
     point.copy(corner).applyQuaternion(pose.payloadQuaternion).add(pose.payloadPosition).applyMatrix4(view);
     const x = -point.x * focal / point.z, y = point.y * focal / point.z;
     minX = Math.min(minX, x); maxX = Math.max(maxX, x);
@@ -53,7 +65,7 @@ const DESKTOP: Shot[] = [
   { anchor: "flight", offset: [8.5, 2.5, 10.65], fov: 33, x: .265, y: .55 },
   { anchor: "payload", offset: [.98, .58, 1.38], fov: 34, x: .77, y: .53 },
   { anchor: "inside", offset: [.72, .83, 1.12], fov: 37, x: .72, y: .55 },
-  { anchor: "radio", offset: [-2.5, 1.3, 4.2], fov: 35, x: .68, y: .54 },
+  { anchor: "radio", offset: [-2.16, 1.12, 3.61], fov: 32, x: .70, y: .54 },
   { anchor: "recording", offset: [62, 24, 10], fov: 35, x: .692, y: .428 },
   { anchor: "flight", offset: [4.8, .5, 13.6], fov: 32, x: .735, y: .55 },
 ];
@@ -94,8 +106,14 @@ export function sampleCinematicCamera(
   const from = shots[fromIndex], to = shots[toIndex];
   anchorPosition(from.anchor, f, pose, targetOut);
   anchorPosition(to.anchor, f, pose, scratch);
-  targetOut.lerp(scratch, blend);
-  if (from.anchor === "radio" && to.anchor === "recording") {
+  // Start by widening around the moving tether. Panning to the centre of
+  // the route too early sends the balloon past the edge of a phone.
+  const entering = from.anchor === "radio" && to.anchor === "recording";
+  const leaving = from.anchor === "recording" && to.anchor === "flight";
+  if (entering && pose) targetOut.lerp(pose.midpoint,MathUtils.smootherstep(p,.69,.727));
+  const pan = entering ? blend*blend : leaving ? blend*(2-blend) : blend;
+  targetOut.lerp(scratch, pan);
+  if (entering) {
     // Pull out on an arc so turning toward the recording never pushes the lens back into the payload.
     const [fromX, fromY, fromZ] = from.offset;
     const [toX, toY, toZ] = to.offset;

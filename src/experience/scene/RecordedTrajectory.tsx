@@ -5,6 +5,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import type { ProcessedTrajectoryData } from "../../utils/csvDataUtils";
 import type { CinematicFrame } from "./cinematicTypes";
 import { buildRecordingGeometry, RECORDING_ORIGIN } from "./recordingGeometry";
+import { recordingOpacity } from "./cinematicCamera";
 import { createRecordingPlaybackSample, recordingPhase, sampleRecordingPlayback } from "./recordingPlayback";
 
 interface Props {
@@ -131,7 +132,7 @@ export default function RecordedTrajectory({ frame, data }: Props) {
   useFrame(() => {
     if (!resources) return;
     const progress = frame.current.progress;
-    const opacity = MathUtils.smoothstep(progress, .795, .815) * (1 - MathUtils.smoothstep(progress, .955, .975));
+    const opacity = recordingOpacity(progress);
     resources.group.visible = opacity > .001;
     if (!resources.group.visible) return;
     const phase = recordingPhase(progress), sample = sampleRecordingPlayback(resources.data, phase, resources.sample);

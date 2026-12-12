@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties } from "react";
+import { useRef, useState } from "react";
 import { motion, useMotionValueEvent, useTransform, type MotionValue } from "framer-motion";
 import { ArrowUpRight } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -7,6 +7,7 @@ import { recordingPhase } from "./scene/recordingReadout";
 import { STORY_STOPS } from "./storyTiming";
 import { useReplayTarget } from "./handoff";
 import StaticRecording from "./StaticRecording";
+import SignalTimeline from "./SignalTimeline";
 
 const stops = ["Launch", "Altitude", "Payload", "Inside", "Signal", "Recording", "Results"];
 const indexVisible = (p: number) => p > 0.073 && p < 0.973;
@@ -81,12 +82,14 @@ export function ArchiveReadings({
   enabled,
   staticMode,
   returnPhase,
+  onScrub,
 }: {
   archive: ProcessedTrajectoryData;
   progress: MotionValue<number>;
   enabled: boolean;
   staticMode: boolean;
   returnPhase?: number;
+  onScrub?: (phase: number) => void;
 }) {
   const { points } = archive;
   const [phase, setPhase] = useState(() =>
@@ -110,7 +113,7 @@ export function ArchiveReadings({
     <>
       {staticMode && <StaticRecording data={archive} selected={index} />}
       <div className="archive-panel">
-        <div className="archive-stats" style={{ "--phase": phase } as CSSProperties}>
+        <div className="archive-stats">
           <span>
             <strong>{Math.round(current.altitude).toLocaleString("en-US")}</strong> m
           </span>
@@ -123,6 +126,12 @@ export function ArchiveReadings({
             </span>
           )}
         </div>
+        <SignalTimeline id="story-timeline" points={points} elapsed={delta} enabled={enabled}
+          onSeek={time => {
+            const next = time / (duration || 1);
+            setPhase(next);
+            if (!staticMode) onScrub?.(next);
+          }} />
         <p>
           APEX-2-T tracker · {points.length} observations
           <br />

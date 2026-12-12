@@ -1,4 +1,4 @@
-import type { Instrument } from "./hardware";
+import { separatePins, type Instrument, type InstrumentPin } from "./hardware";
 import { createPayloadRevealAnchors, samplePayloadRevealAnchors } from "./scene/PayloadReveal";
 import RadioField from "./scene/RadioField";
 import { Component, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -9,7 +9,7 @@ import { RGBELoader } from "three/examples/jsm/loaders/RGBELoader.js";
 import CinematicEarth from "./scene/CinematicEarth";
 import CinematicTrain from "./scene/CinematicTrain";
 import FlightClouds from "./scene/FlightClouds";
-import { fitInspection, sampleCinematicCamera, storyFlightProgress } from "./scene/cinematicCamera";
+import { fitInspection, recordingWeight, sampleCinematicCamera, storyFlightProgress } from "./scene/cinematicCamera";
 import { createFlightDynamicsPose, createScrollSuspension, sampleFlightDynamics, stepScrollSuspension, type FlightDynamicsPose } from "./scene/flightDynamics";
 import { createRecordingPlaybackSample, recordingPhase, sampleRecordingPlayback } from "./scene/recordingPlayback";
 import RecordedTrajectory from "./scene/RecordedTrajectory";
@@ -17,7 +17,7 @@ import ProgressiveSky from "./scene/ProgressiveSky";
 import type { ProcessedTrajectoryData } from "@/utils/csvDataUtils";
 import type { CinematicFrame } from "./scene/cinematicTypes";
 
-interface Props { orbit: MotionValue<number>; inspection:Instrument|null; pin:React.RefObject<HTMLDivElement>; progress: MotionValue<number>; presentedProgress: MotionValue<number>; active: boolean; archive: ProcessedTrajectoryData | null; pointer: React.MutableRefObject<{ x: number; y: number }>; onReady?: () => void; onFailure?: (error?: Error) => void }
+interface Props { orbit: MotionValue<number>; inspection:Instrument|null; pin:React.RefObject<HTMLDivElement>; projections: React.MutableRefObject<InstrumentPin[]>; progress: MotionValue<number>; presentedProgress: MotionValue<number>; active: boolean; archive: ProcessedTrajectoryData | null; pointer: React.MutableRefObject<{ x: number; y: number }>; onReady?: () => void; onFailure?: (error?: Error) => void }
 function translatePose(pose: FlightDynamicsPose, offset: Vector3) {
   pose.balloonPosition.add(offset); pose.payloadPosition.add(offset);
   pose.neck.add(offset); pose.loop.add(offset); pose.midpoint.add(offset);
@@ -43,7 +43,7 @@ function EnvironmentLighting() {
   return null;
 }
 
-function World({ orbit, progress, presentedProgress, active, archive, pointer, pin, inspection: selected, onReady, onFailure, wrapper }: Props & { wrapper: React.RefObject<HTMLDivElement> }) {
+function World({ orbit, progress, presentedProgress, active, archive, pointer, pin, projections, inspection: selected, onReady, onFailure, wrapper }: Props & { wrapper: React.RefObject<HTMLDivElement> }) {
   const { gl, camera, size, invalidate } = useThree();
   const current = useRef(MathUtils.clamp(progress.get(), 0, 1));
   const running = useRef(false);
@@ -130,7 +130,7 @@ function World({ orbit, progress, presentedProgress, active, archive, pointer, p
     sampleFlightDynamics(f, Math.max(0, frame.current.elapsedSeconds - (inspection ? 0 : .32)), vectors.cameraPose, scrollOffset);
     vectors.recordingOffset.set(0, 0, 0);
     if (archive?.points.length) {
-      const routeWeight = MathUtils.smoothstep(p, .78, .815) * (1 - MathUtils.smoothstep(p, .95, .985));
+      const routeWeight = recordingWeight(p);
       vectors.recordingOffset.copy(vectors.recording.position).sub(vectors.pose.balloonPosition).multiplyScalar(routeWeight);
       translatePose(vectors.pose, vectors.recordingOffset);
       translatePose(vectors.cameraPose, vectors.recordingOffset);
@@ -144,9 +144,10 @@ function World({ orbit, progress, presentedProgress, active, archive, pointer, p
     const inspectWeight = MathUtils.smoothstep(p,.395,.426) * (1-MathUtils.smoothstep(p,.515,.545));
     focus.active = MathUtils.damp(focus.active,selected ? 1:0,8.8,dt);
     const focusAmount = focus.active * inspectWeight;
+    if (inspectWeight > 0) samplePayloadRevealAnchors(p,focus.anchors);
     if (focusAmount > .001) {
       if (selected) {
-        const target = samplePayloadRevealAnchors(p,focus.anchors)[selected];
+        const target = focus.anchors[selected];
         focus.local.lerp(target,1-Math.exp(-dt*12));
       }
       focus.world.copy(focus.local).applyQuaternion(vectors.pose.payloadQuaternion).add(vectors.pose.payloadPosition);
@@ -176,9 +177,10 @@ function World({ orbit, progress, presentedProgress, active, archive, pointer, p
     camera.position.copy(vectors.position);
     camera.lookAt(vectors.look);
     camera.updateMatrixWorld();
-    if (inspectWeight > 0) {
+    const exteriorWeight = MathUtils.smootherstep(p, .25, .30) * (1 - MathUtils.smootherstep(p, .365, .395));
+    if (inspectWeight > 0 || exteriorWeight > 0) {
       const crop = Math.max(0, (size.height - window.innerHeight) / 2);
-      fitInspection(camera.matrixWorldInverse, sample, vectors.pose, size.width, size.height, inspectWeight, vectors.scratch, crop);
+      fitInspection(camera.matrixWorldInverse, sample, vectors.pose, size.width, size.height, inspectWeight || exteriorWeight, vectors.scratch, crop, exteriorWeight > 0);
     }
     const perspective = camera as PerspectiveCamera;
     perspective.fov = sample.fov;
@@ -186,12 +188,28 @@ function World({ orbit, progress, presentedProgress, active, archive, pointer, p
     const screenY = sample.screenY;
     perspective.setViewOffset(size.width, size.height, -(screenX - .5) * size.width, -(screenY - .5) * size.height, size.width, size.height);
     perspective.updateProjectionMatrix();
-    const marker = pin.current;
-    if (marker && selected && focusAmount > .05) {
-      const projected = vectors.scratch.copy(focus.anchors[selected]).applyQuaternion(vectors.pose.payloadQuaternion).add(vectors.pose.payloadPosition).project(camera);
-      marker.style.transform = `translate3d(${(projected.x+1)*size.width*.5}px,${(1-projected.y)*size.height*.5}px,0)`;
-      marker.style.opacity = String(focusAmount);
-    } else if (marker && marker.style.opacity!=="0") marker.style.opacity="0";
+    // Keep the DOM targets and pointer hit test on the same rendered frame.
+    const pins = pin.current;
+    if (pins && inspectWeight > 0) {
+      for (const target of projections.current) {
+        const projected = vectors.scratch.copy(focus.anchors[target.instrument])
+          .applyQuaternion(vectors.pose.payloadQuaternion).add(vectors.pose.payloadPosition).project(camera);
+        target.anchorX = (projected.x + 1) * size.width * .5;
+        target.anchorY = (1 - projected.y) * size.height * .5;
+      }
+      separatePins(projections.current);
+      for (let i = 0; i < projections.current.length; i++) {
+        const target = projections.current[i];
+        const marker = pins.children[i] as HTMLElement;
+        marker.style.transform = `translate3d(${target.x}px,${target.y}px,0)`;
+        const dx = target.anchorX - target.x, dy = target.anchorY - target.y;
+        const length = Math.hypot(dx,dy);
+        const leader = marker.firstElementChild as HTMLElement;
+        leader.hidden = length < 7;
+        if (!leader.hidden) leader.style.transform = `rotate(${Math.atan2(dy,dx)}rad) scaleX(${length})`;
+      }
+      pins.style.opacity = String(inspectWeight);
+    }
     frame.current.progress = p;
     if (rigMounted.current) presentedProgress.set(p);
     frame.current.altitudeKm = sample.altitudeKm;

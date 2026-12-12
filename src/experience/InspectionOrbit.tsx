@@ -1,12 +1,23 @@
-import { useRef, useState, type PointerEvent } from "react";
+import { useRef, useState, type PointerEvent, type RefObject } from "react";
 import { MoveHorizontal } from "lucide-react";
 import type { MotionValue } from "framer-motion";
-import { limitOrbit } from "./hardware";
+import { limitOrbit, nearestInstrument, type Instrument, type InstrumentProjection } from "./hardware";
 
-export default function InspectionOrbit({ angle }: { angle: MotionValue<number> }) {
-  const drag = useRef<{ id: number; x: number; y: number; initial: number; horizontal: boolean } | null>(
+export default function InspectionOrbit({ angle, pins, projections, onPick }: {
+  angle: MotionValue<number>;
+  pins: RefObject<HTMLDivElement>;
+  projections: RefObject<InstrumentProjection[]>;
+  onPick: (key: Instrument) => void;
+}) {
+  const drag = useRef<{ id: number; x: number; y: number; initial: number; horizontal: boolean; pick: Instrument | null } | null>(
     null,
   );
+  function hit(event: PointerEvent<HTMLDivElement>) {
+    const rect = pins.current?.getBoundingClientRect();
+    if (!rect || !projections.current) return null;
+    return nearestInstrument(projections.current, event.clientX - rect.left, event.clientY - rect.top,
+      event.pointerType === "mouse" ? 23 : 30);
+  }
   const [degrees, setDegrees] = useState(0);
   const turn = (value: number) => {
     const result = limitOrbit(value);
@@ -39,20 +50,32 @@ export default function InspectionOrbit({ angle }: { angle: MotionValue<number> 
           y: event.clientY,
           initial: angle.get(),
           horizontal: false,
+          pick: hit(event),
         };
         event.currentTarget.setPointerCapture(event.pointerId);
       }}
       onPointerMove={(event) => {
         const start = drag.current;
-        if (!start || start.id !== event.pointerId) return;
+        if (!start) {
+          if (event.pointerType === "mouse") event.currentTarget.style.cursor = hit(event) ? "pointer" : "";
+          return;
+        }
+        if (start.id !== event.pointerId) return;
         const dx = event.clientX - start.x,
           dy = event.clientY - start.y;
-        if (!start.horizontal && (Math.abs(dx) < 4 || Math.abs(dx) <= Math.abs(dy))) return;
+        if (Math.hypot(dx,dy) > 7) start.pick = null;
+        if (!start.horizontal && (Math.abs(dx) < 7 || Math.abs(dx) <= Math.abs(dy))) return;
         start.horizontal = true;
+        event.currentTarget.style.cursor = "";
         turn(start.initial + (dx * 180) / event.currentTarget.clientWidth);
       }}
       onPointerCancel={release}
-      onPointerUp={release}
+      onPointerUp={event => {
+        const start = drag.current;
+        if (start?.id === event.pointerId && start.pick && !start.horizontal
+          && Math.hypot(event.clientX-start.x, event.clientY-start.y) <= 7) onPick(start.pick);
+        release(event);
+      }}
       onLostPointerCapture={release}
       onDoubleClick={() => turn(0)}
       onKeyDown={(event) => {

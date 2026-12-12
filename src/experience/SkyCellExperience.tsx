@@ -9,7 +9,7 @@ import { STORY_STOPS } from "./storyTiming";
 import FlightPoster from "./FlightPoster";
 import InspectionOrbit from "./InspectionOrbit";
 import { ArchiveReadings, FlightIndex } from "./Instruments";
-import { instruments, type Instrument } from "./hardware";
+import { instruments, instrumentKeys, type Instrument, workbench } from "./hardware";
 import StoryHeading, { type HeadingTreatment } from "./StoryHeading";
 import StoryPhotoCard, { type StoryPhoto } from "./StoryPhotoCard";
 import { recordingPhase, RECORDING_SCROLL_START, RECORDING_SCROLL_END } from "./scene/recordingReadout";
@@ -66,6 +66,10 @@ export default function SkyCellExperience() {
   const [active, setActive] = useState(0), [archive, setArchive] = useState<ProcessedTrajectoryData | null>(null), [archiveError, setArchiveError] = useState(false), [attempt, setAttempt] = useState(0);
   const [inspection, setInspection] = useState<Instrument | null>(null);
   const pin = useRef<HTMLDivElement>(null);
+  const projections = useRef(instrumentKeys.map(instrument => ({
+    instrument, x: Infinity, y: Infinity, anchorX: 0, anchorY: 0,
+  })));
+  const inspect = (key: Instrument) => setInspection(current => current === key ? null : key);
   const returnPhase = Number(search.get("phase"));
   const recordingStop = search.has("phase") && Number.isFinite(returnPhase)
     ? RECORDING_SCROLL_START + (RECORDING_SCROLL_END - RECORDING_SCROLL_START) * Math.min(1,Math.max(0,returnPhase))
@@ -73,7 +77,7 @@ export default function SkyCellExperience() {
   const [photo, setPhoto] = useState<StoryPhoto | null>(null);
   const photoTrigger = useRef<HTMLButtonElement | null>(null);
   const staticMode = reduced || capable === false || failed, showScene = capable === true && !reduced && !failed;
-  const progress = useJourneyProgress(journey, viewport, recordingStop, staticMode);
+  const { progress, scrub } = useJourneyProgress(journey, viewport, recordingStop, staticMode);
   const onReady = useCallback(() => setReady(true), []), onFailure = useCallback(() => { setFailed(true); setReady(false); }, []);
   useMotionValueEvent(presented, "change", value => {
     let nearest = -1;
@@ -116,7 +120,10 @@ export default function SkyCellExperience() {
     if (anchor) window.scrollTo({ top: anchor.getBoundingClientRect().top + scrollY, behavior: staticMode ? "instant" : "smooth" });
   };
   const tab = (index: number) => staticMode || active === index ? 0 : -1;
-  const photoCard = (image: StoryPhoto, index: number) => <StoryPhotoCard photo={image} tabIndex={tab(index)} onOpen={trigger => { photoTrigger.current = trigger; setPhoto(image); }} />;
+  const photoCard = (image: StoryPhoto, index: number) => <StoryPhotoCard photo={image} tabIndex={tab(index)}
+    crop={image === PHOTOS.electronics ? (inspection ? workbench[inspection] : [.5,.49,1]) : undefined}
+    marked={image === PHOTOS.electronics && (inspection === "compute" || inspection === "power")}
+    onOpen={trigger => { photoTrigger.current = trigger; setPhoto(image); }} />;
   const restoreFocus = (event: Event, target: HTMLButtonElement | null) => {
     event.preventDefault();
     if (target?.isConnected && !target.closest('[aria-hidden="true"]')) target.focus();
@@ -150,15 +157,15 @@ export default function SkyCellExperience() {
       </>;
       case 3: return <>
         {heading(3, ["Inside SkyCell"])}
-        {active===3 && !staticMode && ready && <InspectionOrbit angle={orbitTarget} />}
+        {active===3 && !staticMode && ready && <InspectionOrbit angle={orbitTarget} pins={pin} projections={projections} onPick={inspect} />}
         <div className="module-controls" role="group" aria-label="Inspect a payload component">
-          {(Object.keys(instruments) as Instrument[]).map(key => <button type="button"
-            key={key} aria-pressed={inspection===key} tabIndex={tab(index)} onClick={()=>setInspection(current=>current===key ? null:key)}>
+          {instrumentKeys.map(key => <button type="button"
+            key={key} aria-pressed={inspection===key} tabIndex={tab(index)} onClick={()=>inspect(key)}>
             {instruments[key].name}
           </button>)}
         </div>
         <p className="component-caption" key={inspection??"default"} aria-live="polite">
-          {inspection ? instruments[inspection].text : "Four assemblies shared the enclosure. Select one to see how it worked."}
+          {inspection ? instruments[inspection].text : staticMode ? "Choose a component to explore the electronics we tested on the workbench." : "Tap a point on the illustrated cutaway to explore the hardware we tested on the workbench."}
         </p>
         {photoCard(PHOTOS.electronics, index)}
       </>;
@@ -169,7 +176,8 @@ export default function SkyCellExperience() {
       </>;
       case 5: return <>
         {heading(5, ["The flight path"])}
-        {archive ? <ArchiveReadings key={recordingStop} returnPhase={recordingPhase(recordingStop)} archive={archive} progress={presented} enabled={tab(index)===0} staticMode={staticMode} />
+        {archive ? <ArchiveReadings key={recordingStop} returnPhase={recordingPhase(recordingStop)} archive={archive} progress={presented} enabled={tab(index)===0} staticMode={staticMode}
+          onScrub={fraction => scrub.current(RECORDING_SCROLL_START + (RECORDING_SCROLL_END - RECORDING_SCROLL_START) * fraction)} />
           : archiveError ? <button type="button" className="flight-text-link" tabIndex={tab(index)} onClick={()=>setAttempt(n=>n+1)}>Load the recording again</button>
           : <p role="status">Loading the flight recording…</p>}
       </>;
@@ -190,8 +198,10 @@ export default function SkyCellExperience() {
       <div ref={viewport} className="story-viewport" onPointerMove={event => { if (event.pointerType === "mouse") { const rect = event.currentTarget.getBoundingClientRect(); pointer.current.x = (event.clientX - rect.left) / rect.width * 2 - 1; pointer.current.y = (event.clientY - rect.top) / rect.height * 2 - 1; pointerX.set(pointer.current.x); pointerY.set(pointer.current.y); } }} onPointerLeave={() => { pointer.current.x = pointer.current.y = 0; pointerX.set(0); pointerY.set(0); }}>
         <div className={`story-visual${ready && showScene ? " is-ready" : ""}`} aria-busy={showScene && !ready}>
           <FlightPoster />
-          <div ref={pin} hidden={!inspection || !visible || !onscreen || Boolean(photo)} className="instrument-marker" aria-hidden="true" />
-          {showScene && <div className="story-canvas"><SceneBoundary onFailure={onFailure}><Suspense fallback={null}><AscentScene orbit={orbit} progress={progress} presentedProgress={presented} active={onscreen && visible && photo === null} archive={archive} pointer={pointer} inspection={inspection} pin={pin} onReady={onReady} onFailure={onFailure} /></Suspense></SceneBoundary></div>}
+          <div ref={pin} hidden={active !== 3 || !ready || !showScene || !visible || !onscreen || Boolean(photo)} className="instrument-pins" aria-hidden="true">
+            {instrumentKeys.map(key => <i key={key} className={inspection === key ? "instrument-marker selected" : "instrument-marker"}><b /></i>)}
+          </div>
+          {showScene && <div className="story-canvas"><SceneBoundary onFailure={onFailure}><Suspense fallback={null}><AscentScene orbit={orbit} progress={progress} presentedProgress={presented} active={onscreen && visible && photo === null} archive={archive} pointer={pointer} inspection={inspection} pin={pin} projections={projections} onReady={onReady} onFailure={onFailure} /></Suspense></SceneBoundary></div>}
         </div>
         <motion.div className="story-shade" style={{ opacity: shade }} aria-hidden="true" />
         {showHeadingExperiments && !staticMode && <nav className="story-heading-experiments" aria-label="Heading experiments"><span>Type experiments</span>{([1, 2, 3] as const).map(choice => <Link key={choice} to={`?headings=${choice}#${IDS[Math.max(0, active)]}`} aria-current={headingTreatment === choice ? "page" : undefined}>{choice}<span className="sr-only">: {choice === 1 ? "Lift" : choice === 2 ? "Depth" : "Signal"}</span></Link>)}</nav>}
@@ -208,6 +218,7 @@ export default function SkyCellExperience() {
         <DialogTitle>{photo?.caption ?? "Project photograph"}</DialogTitle>
         <DialogDescription className="sr-only">Original photograph from the SkyCell project archive.</DialogDescription>
         {photo && <img src={photo.src} alt={photo.alt} />}
+        {photo === PHOTOS.electronics && <p>We photographed the electronics on the workbench. The cutaway illustrates how the parts worked together. Board positions and the roles of the smaller boards are approximate.</p>}
       </DialogContent>
     </Dialog>
   </div>;

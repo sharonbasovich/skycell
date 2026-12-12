@@ -25,8 +25,10 @@ function resetTilt(event: PointerEvent<HTMLButtonElement>) {
   event.currentTarget.style.removeProperty("--photo-tilt-y");
 }
 
-export default function StoryPhotoCard({ photo, tabIndex, onOpen }: {
+export default function StoryPhotoCard({ photo, tabIndex, onOpen, crop, marked }: {
   photo: StoryPhoto;
+  crop?: readonly [number, number, number];
+  marked?: boolean;
   tabIndex: number;
   onOpen: (button: HTMLButtonElement) => void;
 }) {
@@ -43,7 +45,11 @@ export default function StoryPhotoCard({ photo, tabIndex, onOpen }: {
       onPointerCancel={resetTilt}
     >
       <span className="story-photo-mount">
-        <img src={photo.preview} alt={photo.alt} width={photo.width} height={photo.height} loading="lazy" decoding="async" />
+        {crop ? <span className="workbench-window">
+          <img src={photo.preview} alt={photo.alt} width={photo.width} height={photo.height} loading="lazy" decoding="async"
+            style={{ transform: `scale(${crop[2]}) translate(${-100*crop[0]}%,${-100*crop[1]}%)` }} />
+          {marked && <span key={crop[0]} className="workbench-focus" aria-hidden="true" />}
+        </span> : <img src={photo.preview} alt={photo.alt} width={photo.width} height={photo.height} loading="lazy" decoding="async" />}
         <span className="story-photo-expand" aria-hidden="true"><Maximize2 size={13} strokeWidth={1.6} /></span>
       </span>
     </button>

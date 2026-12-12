@@ -5,7 +5,7 @@ import { parseCSVText } from "../../utils/csvDataUtils";
 import { STORY_STOPS } from "../storyTiming";
 import { createPayloadRevealAnchors, samplePayloadReveal, samplePayloadRevealAnchors } from "./PayloadReveal";
 import { createFlightDynamicsPose, sampleFlightDynamics, type FlightDynamicsPose } from "./flightDynamics";
-import { fitInspection, sampleCinematicCamera, storyFlightProgress, type CinematicCameraSample } from "./cinematicCamera";
+import { ANTENNA_TIP, fitInspection, recordingOpacity, recordingWeight, sampleCinematicCamera, storyFlightProgress, type CinematicCameraSample } from "./cinematicCamera";
 import { buildRecordingGeometry } from "./recordingGeometry";
 import { createRecordingPlaybackSample, recordingPhase, sampleRecordingPlayback } from "./recordingPlayback";
 
@@ -244,6 +244,37 @@ describe.each(VIEWPORTS)("subject framing at %ix%i", (width, height) => {
   });
 });
 
+describe("photographic and illustrated hardware", () => {
+  it.each([[320,800],[390,844],[360,620],[1366,768]])("keeps the housing and antenna tip clear throughout wind and parallax at %ix%i", (width, height) => {
+    const p = .335, portrait = portraitCamera(width,height);
+    const camera = new PerspectiveCamera(1, width/height, .05, 160);
+    const upright = new Vector3(0,1,0);
+    for (let time = 0; time < 90; time += .63) {
+      const pose = actor(p,time);
+      const points = closedPayload(pose);
+      points.push(new Vector3(...ANTENNA_TIP).applyQuaternion(pose.payloadQuaternion).add(pose.payloadPosition));
+      for (const pointer of [-1,0,1]) {
+        const sample = snapshot(p,portrait,time,pose);
+        const offset = sample.position.sub(sample.target).applyAxisAngle(upright,pointer*.179);
+        offset.y += pointer*.082;
+        sample.screenX -= pointer*.009;
+        sample.screenY -= pointer*.007;
+        camera.position.copy(sample.target).add(offset);
+        camera.lookAt(sample.target);
+        camera.updateMatrixWorld();
+        fitInspection(camera.matrixWorldInverse,sample,pose,width,height,1,offset,0,true);
+        camera.fov = sample.fov;
+        camera.setViewOffset(width,height,-width*(sample.screenX-.5),-height*(sample.screenY-.5),width,height);
+        camera.updateProjectionMatrix();
+        const bounds = frameBounds(points,camera,width,height);
+        const ok = bounds.left >= (portrait?13:width*.445) && bounds.right <= width-13 &&
+          bounds.top >= (portrait?height*.33:70) && bounds.bottom <= height-(portrait?125:60);
+        if (!ok) throw new Error(JSON.stringify({width,height,time,pointer,bounds}));
+      }
+    }
+  });
+});
+
 describe("rotating the cutaway on short and tall screens", () => {
   it.each([[360,640], [393,851], [844,390], [1366,768]])("leaves room for the shell and drag hint at %ix%i", (width, height) => {
     const p = .465;
@@ -289,6 +320,36 @@ describe("rotating the cutaway on short and tall screens", () => {
 describe("scroll recording frames its complete path and the moving vehicle", () => {
   const archive = parseCSVText(readFileSync(new URL("../../../public/data.csv", import.meta.url), "utf8"));
   const recording = buildRecordingGeometry(archive);
+  it.each([[390,844],[360,620],[320,800],[1366,768]])("tracks the airborne rig through both recording transitions at %ix%i", (width,height) => {
+    const camera = new PerspectiveCamera(1,width/height,.05,160);
+    const phases = [.725,.745,.765,.78,.79,.80,.81,...Array.from({length:36},(_,i)=>.95+i*.001)];
+    const failed = [];
+    for (const p of phases) for (const time of WIND_TIMES) {
+      const pose = actor(p,time);
+      const cameraPose = actor(p,time - (p < .8 ? 0 : Math.min(.32,time)));
+      const fix = sampleRecordingPlayback(archive,recordingPhase(p),createRecordingPlaybackSample()).position;
+      const offset = fix.clone().sub(pose.balloonPosition).multiplyScalar(recordingWeight(p));
+      for (const current of [pose,cameraPose]) {
+        current.balloonPosition.add(offset);
+        current.payloadPosition.add(offset);
+        current.midpoint.add(offset);
+        current.loop.add(offset);
+        current.neck.add(offset);
+      }
+      const sample = snapshot(p,portraitCamera(width,height),time,cameraPose);
+      camera.position.copy(sample.position);
+      camera.lookAt(sample.target);
+      camera.fov = sample.fov;
+      camera.setViewOffset(width,height,-width*(sample.screenX-.5),-height*(sample.screenY-.5),width,height);
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld();
+      const bounds = frameBounds(fullTrain(pose),camera,width,height);
+      if (bounds.left < 2 || bounds.right > width-2 || bounds.top < 2 || bounds.bottom > height-2)
+        failed.push({p,time,bounds});
+      if (recordingOpacity(p)>.40) expect(pose.balloonPosition.distanceTo(fix)).toBeLessThan(1e-6);
+    }
+    if (failed.length) throw new Error(JSON.stringify({ failures: failed.length, first: failed[0],last: failed.at(-1) }));
+  });
   const paddedPoints: Vector3[] = [];
   // Linear estimates stay in the convex hull of their actual endpoints. Every
   // fix, complete ground join and ±0.2 path/stem envelope is included.

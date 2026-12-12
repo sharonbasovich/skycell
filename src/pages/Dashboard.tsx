@@ -15,6 +15,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import TelemetryGraphs from "@/components/dashboard/TelemetryGraphs";
 import { returnLink, useReplayTarget } from "@/experience/handoff";
 import { useFlightReplay } from "@/hooks/use-flight-replay";
+import SignalTimeline from "@/experience/SignalTimeline";
 import {
   formatDuration,
   formatUTC,
@@ -238,26 +239,8 @@ export default function Dashboard() {
                   </p>
                 </div>
               </div>
-              <label htmlFor="flight-timeline" className="sr-only">
-                Flight timeline
-              </label>
-              <input
-                id="flight-timeline"
-                type="range"
-                min={0}
-                max={replay.duration || 1}
-                step={1000}
-                value={replay.elapsed}
-                onChange={(event) => {
-                  replay.seek(Number(event.target.value));
-                }}
-                onPointerDown={() => {
-                  if (replay.isPlaying) replay.toggle();
-                }}
-                className="time-scrub"
-                style={{ backgroundSize: `${replay.elapsed / (replay.duration || 1) * 100}% 2px` }}
-                aria-valuetext={`${formatUTC(current.timestamp)} UTC`}
-              />
+              <SignalTimeline id="flight-timeline" points={points} elapsed={replay.elapsed} onSeek={replay.seek}
+                onPause={() => { if (replay.isPlaying) replay.toggle(); }} />
               <div className="mt-1 flex justify-between text-[11px] tabular-nums text-muted-foreground">
                 <span>{formatUTC(points[0].timestamp)} UTC</span>
                 <span>

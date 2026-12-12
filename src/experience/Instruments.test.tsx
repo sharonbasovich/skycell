@@ -5,6 +5,7 @@ import { motionValue } from "framer-motion";
 import { describe, expect, it } from "vitest";
 import { formatUTC, parseCSVText } from "../utils/csvDataUtils";
 import { ArchiveReadings, FlightIndex } from "./Instruments";
+import { instrumentKeys, nearestInstrument, separatePins } from "./hardware";
 import { RECORDING_SCROLL_END, RECORDING_SCROLL_START } from "./scene/recordingReadout";
 
 const archive = parseCSVText(readFileSync(new URL("../../public/data.csv", import.meta.url), "utf8"));
@@ -24,6 +25,35 @@ const readings = (staticMode: boolean, time = elapsed) => {
 };
 
 describe("sky flight controls", () => {
+  it("maps the full 650 seconds of silent intervals and the peak by UTC", () => {
+    const html = readings(false);
+    expect(html).toContain('value="2637500"');
+    expect(html).toContain('max="4425000"');
+    expect(html).toContain(`class="signal-peak" style="left:${2175000/4425000*100}%`);
+    const bands = Array.from(html.matchAll(/class="signal-gap" style="left:([\d.]+)%;width:([\d.]+)%/g));
+    expect(bands).toHaveLength(8);
+    expect(bands.reduce((sum,band) => sum + Number(band[2])*4425/100,0)).toBeCloseTo(650,5);
+  });
+  it("picks the nearest projected board and leaves empty space available for orbit", () => {
+    const points = [{instrument:"radio" as const,x:17,y:12},{instrument:"power" as const,x:34,y:25}];
+    expect(nearestInstrument(points,32,17,24)).toBe("power");
+    expect(nearestInstrument(points,14,17,24)).toBe("radio");
+    expect(nearestInstrument(points,120,103,24)).toBeNull();
+  });
+  it("separates overlapping sensor and power pins without moving their anchors", () => {
+    const points = instrumentKeys.map((instrument,i) => ({
+      instrument, anchorX: [118,190,64,190][i], anchorY: [120,136,100,127][i], x: 0, y: 0,
+    }));
+    separatePins(points);
+    const positions = structuredClone(points);
+    for (const pin of points) {
+      for (const other of points) if (pin !== other)
+        expect(Math.hypot(pin.x-other.x,pin.y-other.y)).toBeGreaterThan(43);
+      expect(nearestInstrument(points,pin.anchorX,pin.anchorY,24)).toBe(pin.instrument);
+    }
+    separatePins(points);
+    expect(points).toEqual(positions);
+  });
   it("holds the last received values while the diagram bridges a reception gap", () => {
     const html = readings(false);
     expect(html).toContain("19,255");

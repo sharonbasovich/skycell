@@ -173,10 +173,9 @@ function FlightScene({ data, point, index }: Props) {
     () => [0, top / 2, 0],
     [top],
   );
-  const distance = Math.max(size * 0.85, top * 1.4);
   const camera = useMemo(
     () => ({
-      position: [distance * 0.8, top + distance * 0.25, distance] as [
+      position: [size * 1.02, top + size * .28, size * .82] as [
         number,
         number,
         number,
@@ -185,7 +184,7 @@ function FlightScene({ data, point, index }: Props) {
       near: 0.1,
       far: 1000,
     }),
-    [distance, top],
+    [size, top],
   );
   return (
     <Canvas camera={camera} frameloop="demand" dpr={[1, 1.35]}>
@@ -213,13 +212,13 @@ function FlightScene({ data, point, index }: Props) {
             <Line
               key={`completed-${i}`}
               points={segment}
-              color="#ffd4a0"
+              color="#d5fcff"
               lineWidth={3}
             />
           ),
       )}
       {point.timestamp > data.points[index].timestamp && point.timestamp - data.points[index].timestamp <= 60_000 &&
-        <Line points={[path[index],current]} color="#ffd4a0" lineWidth={3} />}
+        <Line points={[path[index],current]} color="#d5fcff" lineWidth={3} />}
       <Line
         points={[[current[0], 0, current[2]], current]}
         color="#94a3b8"
@@ -242,8 +241,8 @@ function FlightScene({ data, point, index }: Props) {
       </mesh>
       <Line
         points={[
-          [-size / 2, 0, -size / 2],
-          [-size / 2, top, -size / 2],
+          [-size / 2, 0, 0],
+          [-size / 2, top, 0],
         ]}
         color="#475569"
         lineWidth={1}
@@ -252,7 +251,7 @@ function FlightScene({ data, point, index }: Props) {
         (altitude) => (
           <Html
             key={altitude}
-            position={[-size / 2, altitude, -size / 2]}
+            position={[-size / 2, altitude, 0]}
             center
           >
             <span className="whitespace-nowrap rounded bg-[#0b1220]/80 px-1.5 py-0.5 text-[10px] text-slate-400">

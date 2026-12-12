@@ -93,10 +93,7 @@ export default function Dashboard() {
 
   const current = replay.point;
   const recorded = points[replay.index];
-  const gap =
-    recorded && points[replay.index + 1]
-      ? (points[replay.index + 1].timestamp - recorded.timestamp) / 1000
-      : 0;
+  const nextFix = points[replay.index + 1];
   const buttonClass =
     "inline-flex items-center justify-center gap-2 rounded-lg border border-border px-3 py-2.5 text-sm transition-colors hover:bg-white/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-40";
 
@@ -250,13 +247,15 @@ export default function Dashboard() {
                   {formatUTC(points[points.length - 1].timestamp)} UTC
                 </span>
               </div>
-              {replay.isGap && (
-                <p className="mt-4 rounded-lg border border-amber-400/20 bg-amber-400/5 px-3 py-2 text-xs leading-5 text-amber-500">
-                  Reception gap · no new tracker observations for this{" "}
-                  {formatDuration(gap * 1000)} segment. Position is held at the
-                  last received sample.
-                </p>
-              )}
+              <p role="status" aria-atomic="true" className="reception-status" data-gap={replay.isGap}>
+                {replay.isGap && nextFix ? <>
+                  <span>Signal gap · Holding the {formatUTC(recorded.timestamp)} UTC fix</span>
+                  <span>Next fix at {formatUTC(nextFix.timestamp)} UTC</span>
+                </> : <>
+                  <span>Following tracker observations</span>
+                  <span>Amber marks gaps over 60 seconds</span>
+                </>}
+              </p>
             </section>
 
             <div className="replay-plots">

@@ -5,7 +5,7 @@ import { parseCSVText } from "../../utils/csvDataUtils";
 import { STORY_STOPS } from "../storyTiming";
 import { createPayloadRevealAnchors, samplePayloadReveal, samplePayloadRevealAnchors } from "./PayloadReveal";
 import { createFlightDynamicsPose, sampleFlightDynamics, type FlightDynamicsPose } from "./flightDynamics";
-import { ANTENNA_TIP, fitInspection, recordingOpacity, recordingWeight, sampleCinematicCamera, storyFlightProgress, type CinematicCameraSample } from "./cinematicCamera";
+import { ANTENNA_TIP, fitInspection, followTime, pinOpacity, recordingFollow, recordingOpacity, recordingWeight, sampleCinematicCamera, storyFlightProgress, type CinematicCameraSample } from "./cinematicCamera";
 import { buildRecordingGeometry } from "./recordingGeometry";
 import { createRecordingPlaybackSample, recordingPhase, sampleRecordingPlayback } from "./recordingPlayback";
 
@@ -24,9 +24,7 @@ function snapshot(progress: number, narrow: boolean, time = 8, pose = actor(prog
   return { position, target, pose, ...sampleCinematicCamera(progress, narrow, position, target, undefined, pose) };
 }
 function projectedCamera(progress: number, width: number, height: number, time: number, lag = 0) {
-  const inspection = progress > .25 && progress < .80;
-  // Match the renderer's small following delay, while detail views follow now.
-  const cameraTime = Math.max(0, time - (inspection ? 0 : .32));
+  const cameraTime = followTime(progress,time);
   const narrow = portraitCamera(width, height);
   const initial = snapshot(progress, narrow, time, actor(progress, cameraTime));
   const scrollOffset = lag ? initial.target.clone().sub(initial.position).cross(new Vector3(0, 1, 0)).setY(0).normalize().multiplyScalar(lag) : undefined;
@@ -89,6 +87,32 @@ function frameBounds(points: Vector3[], camera: PerspectiveCamera, width: number
   }
   return { left, right, top, bottom, near, far };
 }
+
+describe("camera and annotation handoffs", () => {
+  it("keeps the flight delay, suspension driver and inspection pins continuous", () => {
+    for (const p of [.205,.25,.29,.411,.434,.496,.512,.78,.785,.799,.80,.825,.95,.96,.97]) {
+      for (const sample of [recordingFollow,pinOpacity,(x: number) => followTime(x,10)])
+        expect(Math.abs(sample(p-1e-7) - sample(p+1e-7))).toBeLessThan(.00003);
+    }
+    expect(followTime(0,.11)).toBe(0);
+    expect(followTime(.335,10)).toBe(10);
+    expect(followTime(.90,10)).toBeCloseTo(9.68);
+    expect(recordingFollow(.80)).toBe(1);
+    expect(recordingFollow(.97)).toBe(0);
+    expect(pinOpacity(STORY_STOPS[3])).toBe(1);
+    expect(pinOpacity(.411)).toBe(0);
+    expect(pinOpacity(.512)).toBe(0);
+  });
+  it("keeps the same airborne payload in view as camera lag fades at .25", () => {
+    for (const time of WIND_TIMES) {
+      const points = [.25-1e-7,.25+1e-7].map(p => {
+        const {pose,camera} = projectedCamera(p,390,844,time);
+        return pose.payloadPosition.project(camera).multiply(new Vector3(195,422,1));
+      });
+      expect(points[0].distanceTo(points[1])).toBeLessThan(.05);
+    }
+  });
+});
 
 describe.each([false, true])("flight-to-payload camera (narrow=%s)", narrow => {
   it("keeps the full journey finite and clamps exceptional input to an endpoint", () => {
@@ -326,7 +350,7 @@ describe("scroll recording frames its complete path and the moving vehicle", () 
     const failed = [];
     for (const p of phases) for (const time of WIND_TIMES) {
       const pose = actor(p,time);
-      const cameraPose = actor(p,time - (p < .8 ? 0 : Math.min(.32,time)));
+      const cameraPose = actor(p,followTime(p,time));
       const fix = sampleRecordingPlayback(archive,recordingPhase(p),createRecordingPlaybackSample()).position;
       const offset = fix.clone().sub(pose.balloonPosition).multiplyScalar(recordingWeight(p));
       for (const current of [pose,cameraPose]) {

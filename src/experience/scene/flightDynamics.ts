@@ -1,6 +1,18 @@
 import { MathUtils, Quaternion, Vector3 } from "three";
 
 export const FLIGHT_TETHER_LENGTH = 2.947;
+export const TETHER_RADIUS = .0045;
+
+/** Preserve the original suspension in close-ups and resolve its six-sided
+ * cross section to about one CSS pixel when the camera pulls away. */
+export function tetherAppearance(progress: number, viewDepth: number, projectionY: number, height: number) {
+  const inspection = MathUtils.smoothstep(progress, .25, .29) * (1 - MathUtils.smootherstep(progress, .69, .73));
+  const pixelDiameter = TETHER_RADIUS * Math.max(1, height) * projectionY / Math.max(.01, viewDepth);
+  return {
+    opacity: 1 - .93 * inspection,
+    width: Math.max(MathUtils.lerp(1.95, 1, inspection), 1 / pixelDiameter),
+  };
+}
 export const FLIGHT_RISE_METRES = 28;
 const NECK_LOCAL = new Vector3(0, -.97, 0);
 const LOOP_LOCAL = new Vector3(-.03, .183, -.018);

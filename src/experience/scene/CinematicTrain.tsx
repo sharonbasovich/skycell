@@ -1,9 +1,9 @@
 import { useEffect, useMemo, type MutableRefObject } from "react";
 import { useGLTF } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
-import { Color, CylinderGeometry, Group, MathUtils, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, ShaderChunk, Vector3 } from "three";
+import { Color, CylinderGeometry, Group, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, ShaderChunk, Vector3 } from "three";
 import type { CinematicFrame } from "./cinematicTypes";
-import { createFlightDynamicsPose, sampleFlightDynamics } from "./flightDynamics";
+import { createFlightDynamicsPose, sampleFlightDynamics, tetherAppearance, TETHER_RADIUS } from "./flightDynamics";
 import { createPayloadReveal } from "./PayloadReveal";
 
 interface Props { frame: MutableRefObject<CinematicFrame>; onReady?: () => void }
@@ -101,7 +101,7 @@ export default function CinematicTrain({ frame, onReady }: Props) {
     balloonRig.position.y = 4.1;
     // A single straight line under tension. Scale/rotate this owned geometry;
     // neither the GLTF geometry nor its shared cached textures are modified.
-    const tetherGeometry = new CylinderGeometry(.0045, .0045, 1, 6, 1, false);
+    const tetherGeometry = new CylinderGeometry(TETHER_RADIUS, TETHER_RADIUS, 1, 6, 1, false);
     const tether = new Mesh(tetherGeometry, tetherMaterial);
     return {
       balloonRig, payloadRig, tether, tetherGeometry, owned, reveal,
@@ -110,15 +110,11 @@ export default function CinematicTrain({ frame, onReady }: Props) {
     };
   }, [payload.scene, balloon.scene, frame]);
   useEffect(() => { onReady?.(); }, [resources, onReady]);
-  useFrame(() => {
+  useFrame(({camera, size}) => {
     // The parent owns visible scene time. A frozen clock gives exactly the same
     // pose on pause, tab hide, offscreen suspension and resumed render frames.
     const { balloonRig, payloadRig, pose, loop, direction, tether, reveal } = resources;
     sampleFlightDynamics(frame.current.flightProgress ?? frame.current.progress, frame.current.elapsedSeconds, pose, frame.current.scrollSuspensionVector3);
-    // During the technical cutaway, reduce the out-of-frame suspension's
-    // visual weight so it does not cross the explanatory typography.
-    const inspection = MathUtils.smoothstep(frame.current.progress, .25, .29) * (1 - MathUtils.smoothstep(frame.current.progress, .79, .82));
-    (tether.material as MeshStandardMaterial).opacity = 1 - .93 * inspection;
     balloonRig.position.copy(pose.balloonPosition);
     balloonRig.quaternion.copy(pose.balloonQuaternion);
     balloonRig.scale.copy(pose.balloonScale);
@@ -131,8 +127,7 @@ export default function CinematicTrain({ frame, onReady }: Props) {
     loop.copy(reveal.anchors.suspension).applyQuaternion(payloadRig.quaternion).add(payloadRig.position);
     direction.subVectors(pose.neck, loop);
     tether.position.copy(pose.neck).add(loop).multiplyScalar(.5);
-    const tetherWidth = MathUtils.lerp(1.95, 1, inspection);
-    tether.scale.set(tetherWidth, direction.length(), tetherWidth);
+    const length = direction.length();
     tether.quaternion.setFromUnitVectors(resources.up, direction.normalize());
     const recordingOffset = frame.current.recordingTranslationVector3;
     if (recordingOffset) {
@@ -140,6 +135,10 @@ export default function CinematicTrain({ frame, onReady }: Props) {
       payloadRig.position.add(recordingOffset);
       tether.position.add(recordingOffset);
     }
+    const depth = -direction.copy(tether.position).applyMatrix4(camera.matrixWorldInverse).z;
+    const appearance = tetherAppearance(frame.current.progress, depth, camera.projectionMatrix.elements[5], size.height);
+    tether.material.opacity = appearance.opacity;
+    tether.scale.set(appearance.width, length, appearance.width);
   });
   useEffect(() => () => {
     resources.owned.forEach((material) => material.dispose());

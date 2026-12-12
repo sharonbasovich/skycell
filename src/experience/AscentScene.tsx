@@ -9,7 +9,7 @@ import { RGBELoader } from "three/examples/jsm/loaders/RGBELoader.js";
 import CinematicEarth from "./scene/CinematicEarth";
 import CinematicTrain from "./scene/CinematicTrain";
 import FlightClouds from "./scene/FlightClouds";
-import { fitInspection, recordingWeight, sampleCinematicCamera, storyFlightProgress } from "./scene/cinematicCamera";
+import { fitInspection, followTime, pinOpacity, recordingFollow, recordingWeight, sampleCinematicCamera, storyFlightProgress } from "./scene/cinematicCamera";
 import { createFlightDynamicsPose, createScrollSuspension, sampleFlightDynamics, stepScrollSuspension, type FlightDynamicsPose } from "./scene/flightDynamics";
 import { createRecordingPlaybackSample, recordingPhase, sampleRecordingPlayback } from "./scene/recordingPlayback";
 import RecordedTrajectory from "./scene/RecordedTrajectory";
@@ -118,16 +118,19 @@ function World({ orbit, progress, presentedProgress, active, archive, pointer, p
     const inspection = p > .25 && p < .80;
     // A wide following shot trails the envelope slightly. Inspection instead
     // follows the actual payload, so small details remain readable in motion.
-    sampleFlightDynamics(f, Math.max(0, frame.current.elapsedSeconds - (inspection ? 0 : .32)), vectors.cameraPose);
+    const cameraTime = followTime(p, frame.current.elapsedSeconds);
+    sampleFlightDynamics(f, cameraTime, vectors.cameraPose);
     const portraitComposition = size.width <= 700 || size.width / size.height < 0.95;
     sampleCinematicCamera(p, portraitComposition, vectors.position, vectors.look, sample, vectors.cameraPose, vectors.scratch);
     vectors.right.subVectors(vectors.look, vectors.position).cross(vectors.scratch.set(0, 1, 0)).setY(0).normalize();
     if (archive?.points.length) sampleRecordingPlayback(archive, recordingPhase(p), vectors.recording);
-    const routeScreenX = p >= .80 && p <= .96 ? (vectors.offset.copy(vectors.recording.position).project(camera).x + 1) * .5 : sample.screenX;
+    const follow = archive?.points.length ? recordingFollow(p) : 0;
+    const projectedX = follow ? (vectors.offset.copy(vectors.recording.position).project(camera).x + 1) * .5 : sample.screenX;
+    const routeScreenX = MathUtils.lerp(sample.screenX, projectedX, follow);
     const scrollOffset = stepScrollSuspension(vectors.suspension, routeScreenX, vectors.right, playing ? dt : 0, !inspection);
     frame.current.scrollSuspensionVector3 = scrollOffset;
     sampleFlightDynamics(f, frame.current.elapsedSeconds, vectors.pose, scrollOffset);
-    sampleFlightDynamics(f, Math.max(0, frame.current.elapsedSeconds - (inspection ? 0 : .32)), vectors.cameraPose, scrollOffset);
+    sampleFlightDynamics(f, cameraTime, vectors.cameraPose, scrollOffset);
     vectors.recordingOffset.set(0, 0, 0);
     if (archive?.points.length) {
       const routeWeight = recordingWeight(p);
@@ -208,7 +211,7 @@ function World({ orbit, progress, presentedProgress, active, archive, pointer, p
         leader.hidden = length < 7;
         if (!leader.hidden) leader.style.transform = `rotate(${Math.atan2(dy,dx)}rad) scaleX(${length})`;
       }
-      pins.style.opacity = String(inspectWeight);
+      pins.style.opacity = String(pinOpacity(p));
     }
     frame.current.progress = p;
     if (rigMounted.current) presentedProgress.set(p);

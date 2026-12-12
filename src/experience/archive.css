@@ -30,6 +30,18 @@
 .time-buttons button:first-child:hover { background:var(--signal); border-color:var(--signal); }
 .time-display { margin-left:auto; text-align:right; }
 .time-display p:first-child { font-size:22px; font-weight:540; line-height:1; }
+.reception-status {
+  display:flex; align-items:center; justify-content:space-between; margin-top:10px;
+  font-size:12px; line-height:1.5; font-variant-numeric:tabular-nums; color:#bfd4ed;
+}
+.reception-status span:first-child { display:flex; align-items:center; gap:8px; }
+.reception-status span:first-child::before { content:""; width:6px; height:6px; background:#d5fcff; border-radius:50%; }
+.reception-status[data-gap=true] { color:var(--signal); }
+.reception-status[data-gap=true] span:first-child::before { background:currentColor; }
+@media (max-width:540px) {
+  .reception-status { flex-direction:column; align-items:flex-start; }
+  .reception-status span:last-child { padding-left:14px; }
+}
 .replay-plots { display:grid; grid-template-columns:1fr 1fr; gap:20px; }
 .replay-plots > * { min-width:0; }
 .replay-plots section,.replay-plots > div > div,.flight-lab section[aria-label="Recorded tracker readings"],.flight-lab details {

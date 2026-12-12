@@ -1,12 +1,24 @@
 import { describe, expect, it } from "vitest";
 import { MathUtils, Vector3 } from "three";
-import { createFlightDynamicsPose, createScrollSuspension, FLIGHT_RISE_METRES, FLIGHT_TETHER_LENGTH, sampleFlightDynamics, stepScrollSuspension } from "./flightDynamics";
+import { createFlightDynamicsPose, createScrollSuspension, FLIGHT_RISE_METRES, FLIGHT_TETHER_LENGTH, sampleFlightDynamics, stepScrollSuspension, tetherAppearance, TETHER_RADIUS } from "./flightDynamics";
 
 function finitePose(pose: ReturnType<typeof createFlightDynamicsPose>) {
   return Object.values(pose).every(value => value.toArray().every(Number.isFinite));
 }
 
 describe("wind-led balloon and suspended payload", () => {
+  it("resolves one taut suspension at every recording distance", () => {
+    for (const [height,fov] of [[620,47],[844,47],[768,35],[900,35]]) {
+      const projectionY = 1/Math.tan(MathUtils.degToRad(fov)/2);
+      for (const depth of [15,27,45,65,92]) for (const p of [.73,.745,.765,.79,.9,.95]) {
+        const {width,opacity} = tetherAppearance(p,depth,projectionY,height);
+        const diameter = TETHER_RADIUS * height * projectionY * width / depth;
+        expect(diameter * Math.cos(Math.PI/6)).toBeGreaterThan(.85);
+        expect(opacity).toBe(1);
+      }
+    }
+    expect(tetherAppearance(.465,1.5,2.4,800)).toEqual({opacity:1-.93,width:1});
+  });
   it("keeps both physical attachment points joined by an exactly taut tether throughout the climb", () => {
     const pose = createFlightDynamicsPose();
     const neck = new Vector3(), loop = new Vector3();

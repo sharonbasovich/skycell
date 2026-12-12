@@ -18,6 +18,22 @@ export function recordingOpacity(p: number) {
   return MathUtils.smootherstep(p, .768, .809) * (1 - MathUtils.smootherstep(p, .950, .964));
 }
 
+/** The detail camera settles onto the vehicle before inspection, then
+ * gradually trails the moving balloon again over the recorded route. */
+export function followTime(p: number, elapsed: number) {
+  const approach = 1 - MathUtils.smootherstep(p, .205, .29);
+  const depart = MathUtils.smootherstep(p, .785, .825);
+  return Math.max(0, elapsed - .32 * (approach + depart));
+}
+
+export function recordingFollow(p: number) {
+  return MathUtils.smootherstep(p, .78, .799) * (1 - MathUtils.smootherstep(p, .95, .97));
+}
+
+export function pinOpacity(p: number) {
+  return MathUtils.smootherstep(p, .411, .434) * (1 - MathUtils.smootherstep(p, .496, .512));
+}
+
 // Conservative shell and lifted lid extents in the payload's local frame.
 // Reuse the corners across frames instead of traversing the detailed rig.
 const cutaway = [new Vector3(-.03, .415, -.153)];

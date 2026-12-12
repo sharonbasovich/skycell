@@ -4,14 +4,19 @@ import { ReplayTarget } from "./experience/handoff";
 import { MotionConfig, useMotionValue } from "framer-motion";
 import NotFound from "./pages/NotFound";
 import ExperienceHeader from "./experience/ExperienceHeader";
-import FlightPoster from "./experience/FlightPoster";
+import { prepareFlight } from "./experience/flightAssets";
 import "./experience/experience.css";
 import "./experience/cinema.css";
 import "./experience/archive.css";
 
 const Development = lazy(() => import("./pages/Development"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
-const SkyCellExperience = lazy(() => import("./experience/SkyCellExperience"));
+const SkyCellExperience = lazy(() => {
+  const home = import("./experience/SkyCellExperience");
+  // The scene has its own error boundary, including failed dynamic imports.
+  if (prepareFlight()) void import("./experience/AscentScene").catch(() => {});
+  return home;
+});
 
 function RouteEffects() {
   const { pathname, hash, key } = useLocation();
@@ -58,9 +63,7 @@ function PageViews() {
       <a href="#main-content" className="sky-skip">Skip to content</a>
       <ExperienceHeader />
       <main id="main-content" tabIndex={-1} className="sky-page-main">
-        <Suspense fallback={<div className={`sky-page-loading${home ? " sky-page-loading-flight" : ""}`} role="status">
-          {home ? <><FlightPoster /><span className="sr-only">Opening SkyCell…</span></> : "Opening SkyCell…"}
-        </div>}>
+        <Suspense fallback={<div className="sky-page-loading" aria-busy="true" />}>
           <Routes>
             <Route path="/" element={<SkyCellExperience />} />
             <Route path="/development" element={<Development />} />

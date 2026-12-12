@@ -50,25 +50,39 @@ function latticeHash(x: number, y: number, z: number, period: number): number {
   return ((value ^ (value >>> 16)) >>> 0) / 4294967295;
 }
 
-function periodicNoise(x: number, y: number, z: number, period: number): number {
+// Bake each distinct periodic lattice point once. One wrapped row per
+// axis makes the eight corner accesses contiguous, including at a seam.
+function lattice(period: number) {
+  const stride = period + 1;
+  const field = new Float64Array(stride ** 3);
+  for (let z=0; z<=period; z++) for (let y=0; y<=period; y++) for (let x=0; x<=period; x++) {
+    field[x + stride * (y + stride * z)] = latticeHash(x,y,z,period);
+  }
+  return { field, stride, period };
+}
+
+function periodicNoise(x: number, y: number, z: number, {field, stride, period}: ReturnType<typeof lattice>): number {
   const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
   const tx = x - ix, ty = y - iy, tz = z - iz;
   const fx = tx * tx * (3 - 2 * tx), fy = ty * ty * (3 - 2 * ty), fz = tz * tz * (3 - 2 * tz);
-  const x00 = MathUtils.lerp(latticeHash(ix, iy, iz, period), latticeHash(ix + 1, iy, iz, period), fx);
-  const x10 = MathUtils.lerp(latticeHash(ix, iy + 1, iz, period), latticeHash(ix + 1, iy + 1, iz, period), fx);
-  const x01 = MathUtils.lerp(latticeHash(ix, iy, iz + 1, period), latticeHash(ix + 1, iy, iz + 1, period), fx);
-  const x11 = MathUtils.lerp(latticeHash(ix, iy + 1, iz + 1, period), latticeHash(ix + 1, iy + 1, iz + 1, period), fx);
+  const a = ix % period + stride * (iy % period + stride * (iz % period));
+  const b = a + stride, c = a + stride * stride, d = c + stride;
+  const x00 = MathUtils.lerp(field[a], field[a+1], fx);
+  const x10 = MathUtils.lerp(field[b], field[b+1], fx);
+  const x01 = MathUtils.lerp(field[c], field[c+1], fx);
+  const x11 = MathUtils.lerp(field[d], field[d+1], fx);
   return MathUtils.lerp(MathUtils.lerp(x00, x10, fy), MathUtils.lerp(x01, x11, fy), fz);
 }
 
 /** A local, deterministic 32 KiB volume; no new media download is needed. */
 export function createCloudDensityVolume(size = 32): Uint8Array {
   const data = new Uint8Array(size * size * size);
+  const low = lattice(4), middle = lattice(8), high = lattice(16);
   for (let z = 0; z < size; z++) for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const u = x / size, v = y / size, w = z / size;
-    const coarse = periodicNoise(u * 4, v * 4, w * 4, 4);
-    const detail = periodicNoise(u * 8 + 2.4, v * 8 + 1.3, w * 8 + 3.1, 8);
-    const fine = periodicNoise(u * 16 + 5.7, v * 16 + 2.8, w * 16 + 4.6, 16);
+    const coarse = periodicNoise(u * 4, v * 4, w * 4, low);
+    const detail = periodicNoise(u * 8 + 2.4, v * 8 + 1.3, w * 8 + 3.1, middle);
+    const fine = periodicNoise(u * 16 + 5.7, v * 16 + 2.8, w * 16 + 4.6, high);
     data[x + size * (y + size * z)] = Math.round(MathUtils.clamp(coarse * .63 + detail * .27 + fine * .10, 0, 1) * 255);
   }
   return data;

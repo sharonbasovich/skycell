@@ -9,7 +9,10 @@ export function useJourneyProgress(
   viewport: RefObject<HTMLDivElement>,
   stop: number,
   disabled: boolean,
+  waiting: boolean,
 ) {
+  const direct = useRef(waiting);
+  useLayoutEffect(() => { direct.current = waiting; }, [waiting]);
   const target = useMotionValue(0);
   const scrub = useRef<(value: number) => void>(() => {});
   const progress = useSpring(target, {
@@ -32,6 +35,9 @@ export function useJourneyProgress(
       const value = journeyProgress(window.scrollY - origin, travel, precise ?? stop, window.devicePixelRatio);
       if (value !== precise) precise = null;
       target.set(value);
+      // A restored scroll or instant route jump can arrive after the first
+      // measurement. Start on its exact frame instead of springing from zero.
+      if (direct.current) progress.jump(value);
     };
     scrub.current = value => {
       precise = value;

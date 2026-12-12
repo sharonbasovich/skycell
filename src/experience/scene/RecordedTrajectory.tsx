@@ -1,10 +1,9 @@
 import { useEffect, useMemo, type MutableRefObject } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
-import { BufferGeometry, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, LineBasicMaterial, LineSegments, MathUtils, Matrix4, Mesh, MeshBasicMaterial, Quaternion, RingGeometry, SphereGeometry, Vector3 } from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { BufferGeometry, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, LineBasicMaterial, LineSegments, Matrix4, Mesh, MeshBasicMaterial, RingGeometry, SphereGeometry } from "three";
 import type { ProcessedTrajectoryData } from "../../utils/csvDataUtils";
 import type { CinematicFrame } from "./cinematicTypes";
-import { buildRecordingGeometry, RECORDING_ORIGIN } from "./recordingGeometry";
+import { buildRecordingGeometry, buildTimeTubes, RECORDING_ORIGIN } from "./recordingGeometry";
 import { recordingOpacity } from "./cinematicCamera";
 import { createRecordingPlaybackSample, recordingPhase, sampleRecordingPlayback } from "./recordingPlayback";
 
@@ -13,40 +12,6 @@ interface Props {
   data: ProcessedTrajectoryData | null;
   /** Kept optional for consumers migrating from the former observation slider. */
   selected?: number;
-}
-
-/** Every tube vertex also stores its relative archive time for scroll reveal. */
-function buildTimeTubes(positions: Float32Array, pairs: [number, number][], data: ProcessedTrajectoryData, radius: number): BufferGeometry {
-  const cylinder = new CylinderGeometry(radius, radius, 1, 6, 1, true);
-  const pieces: BufferGeometry[] = [];
-  const start = new Vector3(), end = new Vector3(), direction = new Vector3();
-  const midpoint = new Vector3(), scale = new Vector3(), up = new Vector3(0, 1, 0);
-  const rotation = new Quaternion(), transform = new Matrix4();
-  const firstTime = data.points[0].timestamp;
-  const duration = data.points[data.points.length - 1].timestamp - firstTime || 1;
-  for (let index = 0; index < pairs.length; index++) {
-    const offset = index * 6;
-    start.fromArray(positions, offset); end.fromArray(positions, offset + 3);
-    direction.subVectors(end, start);
-    const length = direction.length();
-    if (length < 1e-8) continue;
-    direction.multiplyScalar(1 / length);
-    midpoint.addVectors(start, end).multiplyScalar(.5);
-    rotation.setFromUnitVectors(up, direction);
-    transform.compose(midpoint, rotation, scale.set(1, length, 1));
-    const piece = cylinder.clone(), vertices = piece.getAttribute("position");
-    const times = new Float32Array(vertices.count);
-    const from = (data.points[pairs[index][0]].timestamp - firstTime) / duration;
-    const to = (data.points[pairs[index][1]].timestamp - firstTime) / duration;
-    for (let vertex = 0; vertex < times.length; vertex++) times[vertex] = MathUtils.lerp(from, to, vertices.getY(vertex) + .5);
-    piece.setAttribute("pathTime", new Float32BufferAttribute(times, 1));
-    pieces.push(piece.applyMatrix4(transform));
-  }
-  cylinder.dispose();
-  if (!pieces.length) return new BufferGeometry();
-  const merged = mergeGeometries(pieces, false) ?? new BufferGeometry();
-  for (const piece of pieces) piece.dispose();
-  return merged;
 }
 
 /** MeshBasic keeps renderer colour-space handling; only its alpha is scrubbed. */

@@ -5,15 +5,13 @@ import { Color, CylinderGeometry, Group, Mesh, MeshPhysicalMaterial, MeshStandar
 import type { CinematicFrame } from "./cinematicTypes";
 import { createFlightDynamicsPose, sampleFlightDynamics, tetherAppearance, TETHER_RADIUS } from "./flightDynamics";
 import { createPayloadReveal } from "./PayloadReveal";
+import { rigFiles } from "../flightAssets";
 
 interface Props { frame: MutableRefObject<CinematicFrame>; onReady?: () => void }
 
 /** Photo-observed hardware in metres. Cached GLTF geometry/textures stay owned by useGLTF. */
 export default function CinematicTrain({ frame, onReady }: Props) {
-  const [payload, balloon] = useGLTF([
-    `${import.meta.env.BASE_URL}models/cinematic/payload-cinematic.glb`,
-    `${import.meta.env.BASE_URL}models/cinematic/balloon-latex.glb`,
-  ]);
+  const [payload, balloon] = useGLTF(rigFiles);
   const resources = useMemo(() => {
     const owned: MeshStandardMaterial[] = [];
     const latex = new MeshPhysicalMaterial({ color: "#f4f0e6", roughness: .34, metalness: 0, clearcoat: .12, envMapIntensity: .39, specularIntensity: .35 });
@@ -120,7 +118,7 @@ export default function CinematicTrain({ frame, onReady }: Props) {
     balloonRig.scale.copy(pose.balloonScale);
     payloadRig.position.copy(pose.payloadPosition);
     payloadRig.quaternion.copy(pose.payloadQuaternion);
-    reveal.update(frame.current.progress);
+    reveal.update(frame.current.openingHardware ?? frame.current.progress);
     // Closed flight uses the exact constrained suspension pose. During the
     // technical cutaway the actual lid/loop rises, and the visible line must
     // meet that raised hardware rather than terminate in empty air.

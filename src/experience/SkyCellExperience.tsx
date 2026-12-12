@@ -7,6 +7,8 @@ import { parseCSVData, type ProcessedTrajectoryData } from "@/utils/csvDataUtils
 import { useJourneyProgress } from "./useJourneyProgress";
 import { STORY_STOPS } from "./storyTiming";
 import FlightPoster from "./FlightPoster";
+import { prepareFlight } from "./flightAssets";
+import type { FlightStage } from "./scene/cinematicTypes";
 import InspectionOrbit from "./InspectionOrbit";
 import { ArchiveReadings, FlightIndex } from "./Instruments";
 import { instruments, instrumentKeys, type Instrument, workbench } from "./hardware";
@@ -15,6 +17,8 @@ import StoryPhotoCard, { type StoryPhoto } from "./StoryPhotoCard";
 import { recordingPhase, RECORDING_SCROLL_START, RECORDING_SCROLL_END } from "./scene/recordingReadout";
 import "./experience.css";
 
+// Don't replay a launch on every trip to the engineering log or dashboard.
+let enteredFlight = false;
 const AscentScene = lazy(() => import("./AscentScene"));
 const IDS = ["ascent", "climb", "hardware", "inside", "connection", "flight-archive", "story-end"];
 const RANGES = [[0, .045, .085], [.117, .13, .19, .215], [.282, .304, .356, .375], [.408, .434, .496, .515], [.553, .578, .67, .71], [.795, .815, .95, .965], [.972, .988, 1]];
@@ -61,8 +65,13 @@ export default function SkyCellExperience() {
   const headingPointerY = useSpring(pointerY, HEADING_POINTER_SPRING);
   const presented = useMotionValue(0), shade = useTransform(presented, [0, .25, .30, .78, .82, .95, .98, 1], [.58,.28,.86,.88,.94,.94,.67,.67]);
   const reduced = Boolean(useReducedMotion());
-  const [ready, setReady] = useState(false), [failed, setFailed] = useState(false);
-  const [capable, setCapable] = useState<boolean | null>(null), [visible, setVisible] = useState(document.visibilityState === "visible"), [onscreen, setOnscreen] = useState(true);
+  const [assets] = useState(prepareFlight);
+  const [opening] = useState(() => !enteredFlight && !window.location.hash && !search.has("phase"));
+  const [stage, setStage] = useState<FlightStage>("waiting");
+  const [skipOpening, setSkipOpening] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const ready = stage !== "waiting";
+  const [visible, setVisible] = useState(document.visibilityState === "visible"), [onscreen, setOnscreen] = useState(true);
   const [active, setActive] = useState(0), [archive, setArchive] = useState<ProcessedTrajectoryData | null>(null), [archiveError, setArchiveError] = useState(false), [attempt, setAttempt] = useState(0);
   const [inspection, setInspection] = useState<Instrument | null>(null);
   const pin = useRef<HTMLDivElement>(null);
@@ -76,9 +85,25 @@ export default function SkyCellExperience() {
     : STORY_STOPS[5];
   const [photo, setPhoto] = useState<StoryPhoto | null>(null);
   const photoTrigger = useRef<HTMLButtonElement | null>(null);
-  const staticMode = reduced || capable === false || failed, showScene = capable === true && !reduced && !failed;
-  const { progress, scrub } = useJourneyProgress(journey, viewport, recordingStop, staticMode);
-  const onReady = useCallback(() => setReady(true), []), onFailure = useCallback(() => { setFailed(true); setReady(false); }, []);
+  const staticMode = reduced || !assets || failed, showScene = !staticMode;
+  const { progress, scrub } = useJourneyProgress(journey, viewport, recordingStop, staticMode, !ready);
+  const onStage = useCallback((value: FlightStage) => {
+    enteredFlight = true;
+    setStage(value);
+  }, []);
+  const onFailure = useCallback(() => { setFailed(true); setStage("waiting"); }, []);
+  useEffect(() => {
+    if (staticMode || stage === "live") return;
+    const skip = (event: KeyboardEvent) => { if (event.key === "Escape") setSkipOpening(true); };
+    window.addEventListener("keydown", skip);
+    return () => window.removeEventListener("keydown", skip);
+  }, [stage, staticMode]);
+  useEffect(() => {
+    if (staticMode || ready || !visible) return;
+    // A hung network request must not strand the page behind the curtain.
+    const timer = window.setTimeout(onFailure, 35000);
+    return () => window.clearTimeout(timer);
+  }, [onFailure, staticMode, ready, visible]);
   useMotionValueEvent(presented, "change", value => {
     let nearest = -1;
     RANGES.forEach((range, i) => { if ((i === 0 || value > range[0] + .003) && (i === ENDING_INDEX || value < range[range.length - 1] - .003)) nearest = i; });
@@ -96,7 +121,6 @@ export default function SkyCellExperience() {
     if (!ready && !staticMode) presented.set(value);
   });
   useEffect(() => {
-    try { const canvas = document.createElement("canvas"), context = canvas.getContext("webgl2"); setCapable(Boolean(context)); context?.getExtension("WEBGL_lose_context")?.loseContext(); } catch { setCapable(false); }
     const visibility = () => setVisible(document.visibilityState === "visible");
     document.addEventListener("visibilitychange", visibility);
     const observer = new IntersectionObserver(([entry]) => setOnscreen(entry.isIntersecting && entry.intersectionRect.height > 100), { threshold: [0, .01, .025, .05, .1], rootMargin: "-74px 0px 0px" });
@@ -192,18 +216,19 @@ export default function SkyCellExperience() {
       </>;
     }
   };
-  return <div id="top" className={`sky-experience sky-story${staticMode ? " sky-story-static" : ""}`}>
+  return <div id="top" className={`sky-experience sky-story ${staticMode ? "sky-story-static" : "is-" + stage}`}>
     <section ref={journey} className="story-journey" id="ascent" aria-label="The SkyCell flight">
       {!staticMode && IDS.slice(1).map((id, i) => <div key={id} id={id} className="story-anchor" style={{ top: `calc(var(--measured-travel, var(--flight-travel)) * ${id==="flight-archive"?recordingStop:STORY_STOPS[i + 1]})` }} aria-hidden="true" />)}
       <div ref={viewport} className="story-viewport" onPointerMove={event => { if (event.pointerType === "mouse") { const rect = event.currentTarget.getBoundingClientRect(); pointer.current.x = (event.clientX - rect.left) / rect.width * 2 - 1; pointer.current.y = (event.clientY - rect.top) / rect.height * 2 - 1; pointerX.set(pointer.current.x); pointerY.set(pointer.current.y); } }} onPointerLeave={() => { pointer.current.x = pointer.current.y = 0; pointerX.set(0); pointerY.set(0); }}>
         <div className={`story-visual${ready && showScene ? " is-ready" : ""}`} aria-busy={showScene && !ready}>
-          <FlightPoster />
+          {staticMode && <FlightPoster />}
           <div ref={pin} hidden={active !== 3 || !ready || !showScene || !visible || !onscreen || Boolean(photo)} className="instrument-pins" aria-hidden="true">
             {instrumentKeys.map(key => <i key={key} className={inspection === key ? "instrument-marker selected" : "instrument-marker"}><b /></i>)}
           </div>
-          {showScene && <div className="story-canvas"><SceneBoundary onFailure={onFailure}><Suspense fallback={null}><AscentScene orbit={orbit} progress={progress} presentedProgress={presented} active={onscreen && visible && photo === null} archive={archive} pointer={pointer} inspection={inspection} pin={pin} projections={projections} onReady={onReady} onFailure={onFailure} /></Suspense></SceneBoundary></div>}
+          {assets && showScene && <div className="story-canvas"><SceneBoundary onFailure={onFailure}><Suspense fallback={null}><AscentScene assets={assets} opening={opening} skipOpening={skipOpening} archiveError={archiveError} orbit={orbit} progress={progress} presentedProgress={presented} active={onscreen && visible && photo === null} archive={archive} pointer={pointer} inspection={inspection} pin={pin} projections={projections} onStage={onStage} onFailure={onFailure} /></Suspense></SceneBoundary></div>}
         </div>
         <motion.div className="story-shade" style={{ opacity: shade }} aria-hidden="true" />
+        {stage === "opening" && !staticMode && <button className="story-skip-intro" type="button" onClick={() => setSkipOpening(true)}>Skip intro <ArrowUpRight size={16} aria-hidden="true" /></button>}
         {showHeadingExperiments && !staticMode && <nav className="story-heading-experiments" aria-label="Heading experiments"><span>Type experiments</span>{([1, 2, 3] as const).map(choice => <Link key={choice} to={`?headings=${choice}#${IDS[Math.max(0, active)]}`} aria-current={headingTreatment === choice ? "page" : undefined}>{choice}<span className="sr-only">: {choice === 1 ? "Lift" : choice === 2 ? "Depth" : "Signal"}</span></Link>)}</nav>}
         {!staticMode && <div className="story-copy">{IDS.map((id, index) => <Chapter key={id} index={index} progress={presented} active={active === index}>{content(index)}</Chapter>)}</div>}
         {!staticMode && <>

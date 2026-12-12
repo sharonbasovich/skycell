@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { parseCSVText, type ProcessedTrajectoryData, type TrajectoryPoint } from "../../utils/csvDataUtils";
-import { buildRecordingGeometry, projectRecordedObservation, RECORDING_ORIGIN } from "./recordingGeometry";
+import { buildRecordingGeometry, buildTimeTubes, projectRecordedObservation, RECORDING_ORIGIN } from "./recordingGeometry";
 
 function observation(timestamp: number, latitude = 60, longitude = 10, altitude = 1000): TrajectoryPoint {
   return { timestamp, datetime: new Date(timestamp).toISOString(), latitude, longitude, altitude, ascent_rate: null, speed: null, temperature: null, battery: null };
@@ -11,6 +12,36 @@ function recording(points: TrajectoryPoint[]): ProcessedTrajectoryData {
 }
 
 describe("recorded flight geometry", () => {
+  it("preserves the original position, index and UTC buffers for all recorded and estimated tubes", () => {
+    const data = parseCSVText(readFileSync(new URL("../../../public/data.csv", import.meta.url), "utf8"));
+    const g = buildRecordingGeometry(data);
+    const digest = createHash("sha256");
+    let bytes = 0;
+    for (const mesh of [
+      buildTimeTubes(g.completeSegmentPositions, g.completePairs, data, .065),
+      buildTimeTubes(g.segmentPositions, g.pairs, data, .075),
+      buildTimeTubes(g.estimatedSegmentPositions, g.estimatedPairs, data, .065),
+    ]) {
+      for (const buffer of [mesh.attributes.position.array, mesh.index!.array, mesh.attributes.pathTime.array]) {
+        digest.update(new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength));
+        bytes += buffer.byteLength;
+      }
+      mesh.dispose();
+    }
+    expect(bytes).toBe(195952);
+    expect(digest.digest("hex")).toBe("032a77572c08b582e26cda728612bde0b0a2b6b33146b11c0957826fbb3dd3bd");
+  });
+
+  it("skips coincident fixes without shifting the next segment's timestamp or indices", () => {
+    const data = recording([observation(0), observation(1000), observation(2000, 60.01)]);
+    const g = buildRecordingGeometry(data);
+    const mesh = buildTimeTubes(g.segmentPositions, g.pairs, data, .075);
+    expect(mesh.attributes.position.count).toBe(14);
+    expect(Math.max(...mesh.index!.array)).toBe(13);
+    expect(new Set(mesh.attributes.pathTime.array)).toEqual(new Set([.5, 1]));
+    mesh.dispose();
+  });
+
   it("uses the same kilometre scale for east, north and absolute altitude", () => {
     const center = { lat: 60, lon: 10 };
     const origin = projectRecordedObservation(observation(0, 60, 10, 0), center);

@@ -1,9 +1,16 @@
 import type { Vector3 } from "three";
 
+export type FlightStage = "waiting" | "opening" | "arriving" | "live";
+
 /** Hardware uses metres around a floating origin; the environment uses km. */
 export interface CinematicFrame {
   progress: number;
-  /** Only skip the texture-free sky after the map blend is fully opaque. */
+  /** The establishing shot closes the payload without visiting scroll chapters. */
+  openingHardware?: number;
+  /** Resolved maps or their explicit fallback, including optional local detail. */
+  earthReady?: boolean;
+  lightingReady?: boolean;
+  /** If maps failed the texture-free sky supplies the whole background. */
   earthOpaque?: boolean;
   altitudeKm: number;
   sunDirection: Vector3;

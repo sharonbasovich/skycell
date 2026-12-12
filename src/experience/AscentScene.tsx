@@ -15,9 +15,27 @@ import { createRecordingPlaybackSample, recordingPhase, sampleRecordingPlayback 
 import RecordedTrajectory from "./scene/RecordedTrajectory";
 import ProgressiveSky from "./scene/ProgressiveSky";
 import type { ProcessedTrajectoryData } from "@/utils/csvDataUtils";
-import type { CinematicFrame } from "./scene/cinematicTypes";
+import type { CinematicFrame, FlightStage } from "./scene/cinematicTypes";
+import type { FlightAssets } from "./flightAssets";
+import { advanceOpening, canExposeFlight, composeOpening, createOpening, openingHardware, titleCue } from "./scene/opening";
 
-interface Props { orbit: MotionValue<number>; inspection:Instrument|null; pin:React.RefObject<HTMLDivElement>; projections: React.MutableRefObject<InstrumentPin[]>; progress: MotionValue<number>; presentedProgress: MotionValue<number>; active: boolean; archive: ProcessedTrajectoryData | null; pointer: React.MutableRefObject<{ x: number; y: number }>; onReady?: () => void; onFailure?: (error?: Error) => void }
+interface Props {
+  assets: FlightAssets;
+  opening: boolean;
+  skipOpening: boolean;
+  orbit: MotionValue<number>;
+  inspection: Instrument | null;
+  pin: React.RefObject<HTMLDivElement>;
+  projections: React.MutableRefObject<InstrumentPin[]>;
+  progress: MotionValue<number>;
+  presentedProgress: MotionValue<number>;
+  active: boolean;
+  archive: ProcessedTrajectoryData | null;
+  archiveError: boolean;
+  pointer: React.MutableRefObject<{ x: number; y: number }>;
+  onStage: (stage: FlightStage) => void;
+  onFailure: (error?: Error) => void;
+}
 function translatePose(pose: FlightDynamicsPose, offset: Vector3) {
   pose.balloonPosition.add(offset); pose.payloadPosition.add(offset);
   pose.neck.add(offset); pose.loop.add(offset); pose.midpoint.add(offset);
@@ -29,21 +47,21 @@ class SceneBoundary extends Component<{ children: ReactNode; onFailure: (error?:
   render() { return this.state.failed ? null : this.props.children; }
 }
 
-function EnvironmentLighting() {
+function EnvironmentLighting({ url, onReady }: { url: string; onReady: () => void }) {
   const { gl, scene, invalidate } = useThree();
-  const hdr = useLoader(RGBELoader, `${import.meta.env.BASE_URL}textures/cinematic/qwantani_noon_puresky_1k.hdr`);
+  const hdr = useLoader(RGBELoader, url);
   useLayoutEffect(() => {
     const generator = new PMREMGenerator(gl), environment = generator.fromEquirectangular(hdr), previous = scene.environment;
     scene.environment = environment.texture;
     scene.environmentIntensity = .45;
     scene.environmentRotation = new Euler(0, -Math.PI / 2, 0);
-    generator.dispose(); invalidate();
+    generator.dispose(); onReady(); invalidate();
     return () => { scene.environment = previous; environment.dispose(); };
-  }, [gl, scene, hdr, invalidate]);
+  }, [gl, scene, hdr, invalidate, onReady]);
   return null;
 }
 
-function World({ orbit, progress, presentedProgress, active, archive, pointer, pin, projections, inspection: selected, onReady, onFailure, wrapper }: Props & { wrapper: React.RefObject<HTMLDivElement> }) {
+function World({ orbit, progress, presentedProgress, active, archive, pointer, pin, projections, inspection: selected, onStage, onFailure, wrapper, assets, opening, skipOpening, archiveError }: Props & { wrapper: React.RefObject<HTMLDivElement> }) {
   const { gl, camera, size, invalidate } = useThree();
   const current = useRef(MathUtils.clamp(progress.get(), 0, 1));
   const running = useRef(false);
@@ -71,6 +89,9 @@ function World({ orbit, progress, presentedProgress, active, archive, pointer, p
   const count = useRef(0);
   const timings = useRef({ samples: new Float32Array(120), count: 0 });
   const frame = useRef<CinematicFrame>({ progress: current.current, altitudeKm: 8, elapsedSeconds: 0, sunDirection: new Vector3(-.13,.51,-.85).normalize() });
+  const launch = useMemo(createOpening, []);
+  const earthReady = useCallback(() => { frame.current.earthReady = true; invalidate(); }, [invalidate]);
+  const lightReady = useCallback(() => { frame.current.lightingReady = true; invalidate(); }, [invalidate]);
   const vectors = useMemo(() => ({ position: new Vector3(), look: new Vector3(), scratch: new Vector3(), offset: new Vector3(), right: new Vector3(), recordingOffset: new Vector3(), recording: createRecordingPlaybackSample(), suspension: createScrollSuspension(), pose: createFlightDynamicsPose(), cameraPose: createFlightDynamicsPose(), lightTarget: new Object3D() }), []);
   const keyLight = useRef<DirectionalLight>(null);
   const pointerLook = useRef({ x: 0, y: 0 });
@@ -100,7 +121,16 @@ function World({ orbit, progress, presentedProgress, active, archive, pointer, p
     });
   }, [progress, active, invalidate, wake]);
   useFrame((_, delta) => {
-    const playing = active;
+    const playing = active && ready.current;
+    const portraitComposition = size.width <= 700 || size.width / size.height < .95;
+    const incoming = current.current;
+    const settled = canExposeFlight(incoming, rigMounted.current, Boolean(frame.current.lightingReady),
+      Boolean(frame.current.earthReady), Boolean(archive) || archiveError);
+    if (!ready.current) {
+      // Warm the closed rig first, then the cutaway. Both must have rendered
+      // before the curtain falls, otherwise the lid can hitch on first use.
+      launch.elapsed = !opening || skipOpening || incoming > .0001 || rigFrames.current === 0 ? 1 : 0;
+    }
     if (import.meta.env.DEV && playing && running.current) {
       const timing = timings.current;
       timing.samples[timing.count % timing.samples.length] = delta * 1000;
@@ -108,10 +138,25 @@ function World({ orbit, progress, presentedProgress, active, archive, pointer, p
     }
     // After idle/visibility changes, use a normal first timestep. Wall time
     // spent away must never become a large first-frame camera or wind jump.
-    const dt = running.current && playing ? Math.min(delta, .075) : 1 / 60;
+    const visibleSeconds = running.current && playing ? delta : 1 / 60;
+    // Only the wind/suspension integrator needs bounded timesteps.
+    const dt = Math.min(visibleSeconds, .075);
     running.current = playing;
     if (playing) frame.current.elapsedSeconds += dt;
-    const p = current.current;
+    if (playing && launch.elapsed < 1) {
+      if (incoming > .0001 || skipOpening) launch.skip = true;
+      launch.elapsed = advanceOpening(launch.elapsed, visibleSeconds, launch.skip);
+      if (launch.elapsed >= 1) onStage("live");
+      else if (!launch.titled && launch.elapsed >= titleCue(portraitComposition)) {
+        launch.titled = true;
+        onStage("arriving");
+      }
+    }
+    const t = launch.elapsed;
+    frame.current.openingHardware = t < .62 ? openingHardware(t) : undefined;
+    // Let native scroll continue. Accelerate to the user's current position
+    // once the dolly has reached its landing instead of replaying from zero.
+    const p = incoming * MathUtils.smootherstep(t, .55, 1);
     const f = storyFlightProgress(p);
     frame.current.flightProgress = f;
     sampleFlightDynamics(f, frame.current.elapsedSeconds, vectors.pose);
@@ -120,7 +165,6 @@ function World({ orbit, progress, presentedProgress, active, archive, pointer, p
     // follows the actual payload, so small details remain readable in motion.
     const cameraTime = followTime(p, frame.current.elapsedSeconds);
     sampleFlightDynamics(f, cameraTime, vectors.cameraPose);
-    const portraitComposition = size.width <= 700 || size.width / size.height < 0.95;
     sampleCinematicCamera(p, portraitComposition, vectors.position, vectors.look, sample, vectors.cameraPose, vectors.scratch);
     vectors.right.subVectors(vectors.look, vectors.position).cross(vectors.scratch.set(0, 1, 0)).setY(0).normalize();
     if (archive?.points.length) sampleRecordingPlayback(archive, recordingPhase(p), vectors.recording);
@@ -177,6 +221,7 @@ function World({ orbit, progress, presentedProgress, active, archive, pointer, p
       sample.screenX -= pointerLook.current.x*hover*.009;
       sample.screenY -= pointerLook.current.y*hover*.007;
     }
+    if (t < 1) composeOpening(t, size.width / size.height, vectors.pose, vectors.position, vectors.look, sample, launch);
     camera.position.copy(vectors.position);
     camera.lookAt(vectors.look);
     camera.updateMatrixWorld();
@@ -249,20 +294,28 @@ function World({ orbit, progress, presentedProgress, active, archive, pointer, p
         }
       }
     }
-    if (rigMounted.current) rigFrames.current++;
-    if (!ready.current && rigFrames.current > 2) { ready.current = true; if (wrapper.current) wrapper.current.dataset.rigReadyMs = performance.now().toFixed(1); onReady?.(); }
+    if (!ready.current && settled && active) {
+      if (++rigFrames.current > 2) {
+        ready.current = true;
+        if (wrapper.current) wrapper.current.dataset.rigReadyMs = performance.now().toFixed(1);
+        onStage(t < 1 ? "opening" : "live");
+      }
+      invalidate();
+    }
     window.clearTimeout(idleTimer.current);
     if (playing) {
       // Keep wind alive at rest without spending a frame per display tick.
       // Scroll, rotation, focus and pointer events invalidate immediately.
-      if (!ready.current || performance.now()<wakeUntil.current) invalidate();
+      if (t < 1 || performance.now()<wakeUntil.current) invalidate();
       else idleTimer.current=window.setTimeout(()=>invalidate(), 33);
     }
   }, -1);
   return <>
     <ProgressiveSky frame={frame} />
-    <Suspense fallback={null}><CinematicEarth frame={frame} /></Suspense>
-    <Suspense fallback={<hemisphereLight args={["#b7d2ee", "#18263b", .45]} />}><EnvironmentLighting /></Suspense>
+    <CinematicEarth frame={frame} assets={assets} onReady={earthReady} />
+    <SceneBoundary onFailure={lightReady}>
+      <Suspense fallback={null}><EnvironmentLighting url={assets.lighting} onReady={lightReady} /></Suspense>
+    </SceneBoundary>
     <primitive object={vectors.lightTarget} />
     <hemisphereLight args={["#b5d0ff","#1a3c81",.64]} />
     <directionalLight position={[-8,13,8]} target={vectors.lightTarget} color="#d8edff" intensity={.64} />
@@ -277,8 +330,8 @@ function World({ orbit, progress, presentedProgress, active, archive, pointer, p
 export default function AscentScene(props: Props) {
   const wrapper = useRef<HTMLDivElement>(null);
   const [state, setState] = useState("loading");
-  const { onReady, onFailure } = props;
-  const ready = useCallback(() => { setState("ready"); onReady?.(); }, [onReady]);
+  const { onStage, onFailure } = props;
+  const ready = useCallback((stage: FlightStage) => { setState("ready"); onStage(stage); }, [onStage]);
   const failed = useCallback((error?: Error) => {
     const failure = error ?? new Error("WebGL scene unavailable");
     if (wrapper.current) wrapper.current.dataset.sceneError = failure.message;
@@ -287,7 +340,7 @@ export default function AscentScene(props: Props) {
   return <div ref={wrapper} data-scene-state={state} data-render-backend="webgl2" aria-hidden="true" style={{ position:"absolute", inset:0, width:"100%", height:"100%", pointerEvents:"none" }}>
     <SceneBoundary onFailure={failed}>
       <Canvas shadows dpr={[1, 1.25]} frameloop="demand" camera={{ position:[5.8,3.6,13.5], fov:30, near:.05, far:160 }} gl={{ alpha:false, antialias:true, powerPreference:"high-performance", toneMapping:ACESFilmicToneMapping, toneMappingExposure:.9 }} fallback={<span>A single balloon carrying the SkyCell payload above the clouds.</span>} style={{ width:"100%", height:"100%" }}>
-        <World {...props} onReady={ready} onFailure={failed} wrapper={wrapper} />
+        <World {...props} onStage={ready} onFailure={failed} wrapper={wrapper} />
       </Canvas>
     </SceneBoundary>
   </div>;

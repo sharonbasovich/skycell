@@ -1,10 +1,11 @@
 import {
   BoxGeometry, BufferGeometry, Color, CatmullRomCurve3, CylinderGeometry,
-  Euler, Group, Material, Matrix4, Mesh, MeshStandardMaterial, Quaternion,
+  Euler, Group, Material, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion,
   TubeGeometry, Vector3,
 } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { boardSurface } from "./boardSurface";
 
 type Point = [number, number, number];
 type Role = "sensor" | "compute" | "radio" | "power";
@@ -143,7 +144,7 @@ export function createPayloadReveal(hardware: Group): PayloadRevealAssembly {
   const ceramic = material("Inspection / ceramic components", "#b8a486", .68);
   const antennaCeramic = material("Inspection / GPS patch ceramic", "#bd9250", .73);
   const aluminium = material("Inspection / brushed metal ports", "#aeb9bd", .32, .83);
-  const contacts = material("Inspection / plated contacts", "#b5a067", .36, .75);
+  const contacts = material("Inspection / plated contacts", "#d4ad5a", .3, .62);
   const silkscreen = material("Inspection / circuit marks", "#b6c5ab", .82);
   const redWire = material("Inspection / red power wire", "#9c312a", .72);
   const yellowWire = material("Inspection / signal wire", "#c29b4a", .70);
@@ -183,7 +184,7 @@ export function createPayloadReveal(hardware: Group): PayloadRevealAssembly {
   const modules = { sensor: new Group(), compute: new Group(), radio: new Group(), power: new Group() };
   for (const role of ROLES) { modules[role].name = `Payload / ${role}`; interior.add(modules[role]); }
 
-  const board = (batch: DetailBatch, boardMaterial: Material, width: number, depth: number) => {
+  const board = (batch: DetailBatch, boardMaterial: Material, width: number, depth: number, printed = false) => {
     batch.box(boardMaterial, [width, .004, depth], [0, 0, 0], .0013);
     for (const x of [-width * .41, width * .41]) for (const z of [-depth * .38, depth * .38]) {
       batch.add(new CylinderGeometry(.0033, .0033, .001, 8), contacts, [x, .0025, z]);
@@ -191,10 +192,30 @@ export function createPayloadReveal(hardware: Group): PayloadRevealAssembly {
     for (let i = 0; i < 12; i++) {
       const x = -width * .42 + width * .84 * i / 11;
       batch.box(contacts, [.0022, .0012, .006], [x, .0028, -depth * .43], 0);
-      if (i % 2 === 0) batch.box(silkscreen, [.0012, .0002, depth * .42], [x, .0023, depth * .1], 0);
+      if (!printed && i % 2 === 0) batch.box(silkscreen, [.0012, .0002, depth * .42], [x, .0023, depth * .1], 0);
     }
   };
-  const compute = new DetailBatch(); board(compute, pcb, .164, .102);
+  const compute = new DetailBatch();
+  const print = boardSurface();
+  board(compute, pcb, .164, .102, Boolean(print));
+  if (print) {
+    const mask = material("Inspection / computer surface", "#ffffff", .51, .08);
+    mask.map = print;
+    compute.add(new PlaneGeometry(.162, .100), mask, [0, .0021, 0], [-Math.PI / 2, 0, 0]);
+  }
+  // The opening lens resolves individual surface components and solder ends.
+  // Batch these into the same metal and ceramic draws as the connector pins.
+  for (const [x,z,count,horizontal] of [[.026,-.024,12,true],[-.034,.001,4,false],[.023,.025,8,true],
+    [.061,-.012,7,false],[-.044,-.016,6,false]] as const) {
+    for (let i=0; i<count; i++) {
+      const px = x + (horizontal ? .0032*i : 0), pz = z + (horizontal ? 0 : .0032*i);
+      compute.box(aluminium, [.0022,.0006,.0038], [px,.0025,pz], 0);
+      compute.box(i%4 ? ceramic : chip, [.002,.0011,.0024], [px,.0028,pz], 0);
+    }
+  }
+  for (let i=0; i<10; i++) for (const x of [.034, .056]) {
+    compute.box(aluminium, [.004,.00095,.0011], [x,.003,-.01 + i*.0024], 0);
+  }
   compute.box(chip, [.035, .006, .032], [-.006, .005, -.008], .0015);
   compute.box(chip, [.019, .004, .025], [.045, .004, .018]);
   compute.box(aluminium, [.035, .027, .027], [-.064, .015, -.034], .0015);
@@ -267,8 +288,8 @@ export function createPayloadReveal(hardware: Group): PayloadRevealAssembly {
   sensor.box(antennaCeramic, [.038, .009, .038], [-.079, .005, -.009], .002);
   sensor.box(aluminium, [.027, .001, .027], [-.079, .010, -.009], .0015);
   sensor.add(new CylinderGeometry(.0027, .0027, .0007, 10), contacts, [-.076, .0108, -.011]);
-  sensor.tube(blackWire, [[-.098, .004, -.007], [-.109, .004, -.012], [-.113, .003, -.028], [-.106, .003, -.038]], .00125);
-  sensor.box(contacts, [.004, .002, .0035], [-.104, .003, -.039], .0005);
+  sensor.tube(blackWire, [[-.098, .004, -.007], [-.109, .004, -.012], [-.115, .003, -.045], [-.108, .004, -.075]], .00125);
+  sensor.box(contacts, [.005, .004, .006], [-.108, .004, -.075], .0005);
   // The narrow daughterboard stacks above its carrier on two rows of headers.
   const daughterboardX = -.090;
   sensor.box(pcb, [.066, .0035, .043], [daughterboardX, 0, -.093], .0014);
@@ -287,10 +308,19 @@ export function createPayloadReveal(hardware: Group): PayloadRevealAssembly {
   sensor.finish(modules.sensor, ownedGeometry);
 
   const wiring = new DetailBatch();
-  wiring.tube(redWire, [[.16, -.017, -.008], [.13, .004, .060], [.04, .020, .065], [-.01, -.011, .035]], .0018);
-  wiring.tube(blackWire, [[.17, -.017, -.008], [.14, -.007, -.065], [.02, -.004, -.065], [-.03, -.016, -.025]], .0020);
-  wiring.tube(blackWire, [[-.21, -.009, .042], [-.17, .012, .068], [-.10, .018, .052], [-.07, -.01, .020]], .0022);
-  wiring.tube(yellowWire, [[.15, -.011, .050], [.12, .013, .060], [.06, .015, .065], [.01, -.011, .030]], .0013);
+  // Keep the harness bolted to the tray. Each end terminates in a socket
+  // under a board, including the moment when all four modules are lifted.
+  const socket = (role: Role, dx: number, dz: number): Point => {
+    const [bx, by, bz] = BASE[role], x = bx + dx, z = bz + dz;
+    const floor = -.078, top = by - .002;
+    wiring.box(chip, [.016, top - floor - .002, .012], [x, (top + floor - .002) / 2, z], .0012);
+    wiring.box(contacts, [.012, .002, .008], [x, top - .001, z], .0004);
+    return [x, top - .018, z];
+  };
+  wiring.tube(redWire, [socket("power", -.016, .014), [.121,-.047,.006], [.048,-.069,.01], socket("compute", .051,.015)], .0018);
+  wiring.tube(blackWire, [socket("power", -.016,-.014), [.11,-.055,-.051], [.012,-.069,-.06], socket("compute", .033,-.032)], .0020);
+  wiring.tube(blackWire, [socket("radio", .012,.017), [-.17,-.059,.068], [-.10,-.063,.056], socket("compute", -.007,.026)], .0022);
+  wiring.tube(yellowWire, [socket("sensor", 0,0), [.116,-.058,.064], [.064,-.065,.054], socket("compute", .06,.036)], .0013);
   const wireGroup = new Group(); interior.add(wireGroup); wiring.finish(wireGroup, ownedGeometry);
   const anchors = createPayloadRevealAnchors();
   const state: RevealState = { open: 0, sensor: 0, compute: 0, radio: 0, power: 0 };
@@ -319,6 +349,6 @@ export function createPayloadReveal(hardware: Group): PayloadRevealAssembly {
   update(0);
   return {
     group, anchors, update,
-    dispose: () => { ownedGeometry.forEach(geometry => geometry.dispose()); ownedMaterials.forEach(value => value.dispose()); },
+    dispose: () => { print?.dispose(); ownedGeometry.forEach(geometry => geometry.dispose()); ownedMaterials.forEach(value => value.dispose()); },
   };
 }

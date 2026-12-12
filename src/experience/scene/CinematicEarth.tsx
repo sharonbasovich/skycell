@@ -4,6 +4,7 @@ import { useFrame, useLoader, useThree } from "@react-three/fiber";
 import { ClampToEdgeWrapping, HalfFloatType, LinearFilter, LinearSRGBColorSpace, Matrix3, Matrix4, Mesh, NoColorSpace, OrthographicCamera, PlaneGeometry, RepeatWrapping, Scene, ShaderMaterial, SRGBColorSpace, TextureLoader, Vector3, Vector4, WebGLRenderTarget } from "three";
 import type { CinematicFrame } from "./cinematicTypes";
 import { EARTH_RADIUS_KM, earthBackdropSize, sampleGeographicObserver } from "./spatialEnvironment";
+import { flightAssets, type FlightAssets } from "../flightAssets";
 
 /** Fixed east/up/north frame over Massachusetts, not an animated texture basis. */
 function setLocalEarthBasis(matrix: Matrix3) {
@@ -262,33 +263,32 @@ void main() {
 const displayFragmentShader = /* glsl */ `
 varying vec2 vNdc;
 uniform sampler2D uBackdrop;
-uniform float uOpacity;
 void main() {
-  gl_FragColor = vec4(texture2D(uBackdrop, vNdc * 0.5 + 0.5).rgb, uOpacity);
+  gl_FragColor = vec4(texture2D(uBackdrop, vNdc * 0.5 + 0.5).rgb, 1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
 
 interface Props {
   frame: MutableRefObject<CinematicFrame>;
-  /** Poster fixtures opt out; live maps blend over the immediate physical sky. */
-  fadeIn?: boolean;
+  assets?: FlightAssets;
+  onReady?: () => void;
 }
 
-class EarthMapBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+class EarthMapBoundary extends Component<{ children: ReactNode; onFallback?: () => void }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() { return { failed: true }; }
-  componentDidCatch(error: Error) { console.warn("SkyCell Earth imagery unavailable; retaining the physical sky.", error.message); }
+  componentDidCatch(error: Error) { console.warn("SkyCell Earth imagery unavailable; retaining the physical sky.", error.message); this.props.onFallback?.(); }
   render() { return this.state.failed ? null : this.props.children; }
 }
 
 /** Imagery can fail independently of the live vehicle and physical sky. */
 export default function CinematicEarth(props: Props) {
-  return <EarthMapBoundary><Suspense fallback={null}><EarthWithMaps {...props} /></Suspense></EarthMapBoundary>;
+  return <EarthMapBoundary onFallback={props.onReady}><Suspense fallback={null}><EarthWithMaps {...props} /></Suspense></EarthMapBoundary>;
 }
 
 /** Depthless kilometre environment behind the metre-scale floating-origin rig. */
-function EarthWithMaps({ frame, fadeIn = true }: Props) {
+function EarthWithMaps({ frame, assets, onReady }: Props) {
   const gl = useThree((state) => state.gl);
   const width = useThree((state) => state.size.width);
   const height = useThree((state) => state.size.height);
@@ -296,13 +296,8 @@ function EarthWithMaps({ frame, fadeIn = true }: Props) {
   const invalidate = useThree((state) => state.invalidate);
   // Select once per Canvas mount. A resize must not download/cache both the
   // 2k and 4k regional variants on memory-constrained devices.
-  const [regionalFile] = useState(() => width < 1550 || gl.capabilities.maxTextureSize <= 4096
-    ? "regional-earth-2048.webp" : "regional-earth.webp");
-  const [surface, clouds, regional] = useLoader(TextureLoader, [
-    `${import.meta.env.BASE_URL}textures/cinematic/nasa-bmng-june-4096.webp`,
-    `${import.meta.env.BASE_URL}textures/cinematic/nasa-clouds-2048.webp`,
-    `${import.meta.env.BASE_URL}textures/cinematic/${regionalFile}`,
-  ]);
+  const [plan] = useState(() => assets ?? flightAssets(width, gl.capabilities.maxTextureSize));
+  const [surface, clouds, regional] = useLoader(TextureLoader, plan.maps);
   const resources = useMemo(() => {
     const localToEarth = new Matrix3();
     setLocalEarthBasis(localToEarth);
@@ -332,7 +327,7 @@ function EarthWithMaps({ frame, fadeIn = true }: Props) {
       depthTest: true,
       depthWrite: false,
       toneMapped: true,
-      uniforms: { uBackdrop: { value: null }, uOpacity: { value: 0 } },
+      uniforms: { uBackdrop: { value: null } },
     });
     const geometry = new PlaneGeometry(2, 2);
     const earthScene = new Scene();
@@ -367,37 +362,32 @@ function EarthWithMaps({ frame, fadeIn = true }: Props) {
     viewport: new Vector4(),
     scissor: new Vector4(),
   });
-  const fadeAge = useRef(0);
   useEffect(() => () => { frame.current.earthOpaque = false; }, [frame]);
-  const detailLoaded = useRef(false), detailAge = useRef(0);
 
   useEffect(() => {
     let alive = true;
-    detailLoaded.current = false;
-    detailAge.current = 0;
     resources.earthMaterial.uniforms.uDetailMix.value = 0;
-    const filename = regionalFile === "regional-earth-2048.webp" ? "landsat-detail-2048.webp" : "landsat-detail.webp";
-    // Detail is optional and independent of the base environment. A failed
-    // detail request keeps the existing NASA regional map and the live rig.
-    const texture = new TextureLoader().load(`${import.meta.env.BASE_URL}textures/cinematic/${filename}`, loaded => {
+    // The preload starts alongside the base maps. Settle optional detail
+    // behind the curtain so the ground never changes after first exposure.
+    const texture = new TextureLoader().load(plan.detail, loaded => {
       if (!alive) return;
       loaded.colorSpace = SRGBColorSpace;
       loaded.wrapS = loaded.wrapT = ClampToEdgeWrapping;
       loaded.anisotropy = Math.min(8, gl.capabilities.getMaxAnisotropy());
       loaded.needsUpdate = true;
       resources.earthMaterial.uniforms.uDetail.value = loaded;
-      detailLoaded.current = true;
+      resources.earthMaterial.uniforms.uDetailMix.value = 1;
+      onReady?.();
       cache.current.target = null;
       invalidate();
-    }, undefined, () => { /* The existing regional map is the fallback. */ });
+    }, undefined, () => { if (alive) { onReady?.(); invalidate(); } });
     return () => {
       alive = false;
-      detailLoaded.current = false;
       resources.earthMaterial.uniforms.uDetail.value = regional;
       resources.earthMaterial.uniforms.uDetailMix.value = 0;
       texture.dispose();
     };
-  }, [resources, regionalFile, regional, gl, invalidate]);
+  }, [resources, plan, regional, gl, invalidate, onReady]);
 
   useLayoutEffect(() => {
     surface.colorSpace = SRGBColorSpace;
@@ -428,29 +418,10 @@ function EarthWithMaps({ frame, fadeIn = true }: Props) {
     // useLoader owns shared texture cache entries; do not dispose them here.
   }, [resources]);
 
-  useFrame(({ camera, invalidate }, delta) => {
+  useFrame(({ camera }) => {
     const previous = cache.current;
     const state = frame.current;
-    if (detailLoaded.current && detailAge.current < .45) {
-      detailAge.current = Math.min(.45, detailAge.current + (Number.isFinite(delta) ? Math.min(Math.max(delta, 0), .05) : 1 / 60));
-      const t = detailAge.current / .45;
-      resources.earthMaterial.uniforms.uDetailMix.value = t * t * (3 - 2 * t);
-      previous.target = null;
-      if (detailAge.current < .45) invalidate();
-    }
-    if (fadeIn && fadeAge.current < .45) {
-      // This is bounded asset-loading UI, independent of paused flight time.
-      // Clamp the first timestep after a long image decode/compile pause.
-      const step = Number.isFinite(delta) ? Math.min(Math.max(delta, 0), .05) : 1 / 60;
-      fadeAge.current = Math.min(.45, fadeAge.current + step);
-      if (fadeAge.current < .45) invalidate();
-    }
-    const fade = Math.min(fadeAge.current / .45, 1);
-    // Alpha belongs only to the final pass, so its animation never invalidates
-    // the cached Earth render target. A paused rig therefore stays still while
-    // its newly available background completes this one loading transition.
-    resources.displayMaterial.uniforms.uOpacity.value = fadeIn ? fade * fade * (3 - 2 * fade) : 1;
-    state.earthOpaque = !fadeIn || fade >= 1;
+    state.earthOpaque = true;
     const flightProgress = state.flightProgress ?? state.progress;
     resources.worldEye.setFromMatrixPosition(camera.matrixWorld);
     sampleGeographicObserver(flightProgress, state.altitudeKm, resources.worldEye, resources.geographicEye);

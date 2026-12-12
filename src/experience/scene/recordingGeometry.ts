@@ -1,4 +1,49 @@
 import type { ProcessedTrajectoryData, TrajectoryPoint } from "../../utils/csvDataUtils";
+import { BufferAttribute, BufferGeometry, CylinderGeometry, MathUtils, Matrix4, Quaternion, Vector3 } from "three";
+
+/** Reuse one unit cylinder and write the final indexed buffers directly.
+ * The unlit replay shader needs only position and relative archive time. */
+export function buildTimeTubes(positions: Float32Array, pairs: [number, number][], data: ProcessedTrajectoryData, radius: number) {
+  const geometry = new BufferGeometry();
+  if (!pairs.length) return geometry;
+  const cylinder = new CylinderGeometry(radius, radius, 1, 6, 1, true);
+  const unit = cylinder.getAttribute("position"), indices = cylinder.index!;
+  const count = unit.count * pairs.length;
+  const vertices = new Float32Array(count * 3);
+  const times = new Float32Array(count);
+  const faces = new (count >= 65535 ? Uint32Array : Uint16Array)(indices.count * pairs.length);
+  const start = new Vector3(), end = new Vector3(), direction = new Vector3(), point = new Vector3();
+  const midpoint = new Vector3(), scale = new Vector3(), up = new Vector3(0, 1, 0);
+  const rotation = new Quaternion(), transform = new Matrix4();
+  const firstTime = data.points[0].timestamp;
+  const duration = data.points[data.points.length - 1].timestamp - firstTime || 1;
+  let cursor = 0, indexCursor = 0;
+  for (let index = 0; index < pairs.length; index++) {
+    const offset = index * 6;
+    start.fromArray(positions, offset); end.fromArray(positions, offset + 3);
+    direction.subVectors(end, start);
+    const length = direction.length();
+    if (length < 1e-8) continue;
+    direction.multiplyScalar(1 / length);
+    midpoint.addVectors(start, end).multiplyScalar(.5);
+    rotation.setFromUnitVectors(up, direction);
+    transform.compose(midpoint, rotation, scale.set(1, length, 1));
+    const from = (data.points[pairs[index][0]].timestamp - firstTime) / duration;
+    const to = (data.points[pairs[index][1]].timestamp - firstTime) / duration;
+    for (let i = 0; i < indices.count; i++) faces[indexCursor++] = cursor + indices.getX(i);
+    for (let i = 0; i < unit.count; i++) {
+      point.fromBufferAttribute(unit, i).applyMatrix4(transform).toArray(vertices, cursor * 3);
+      times[cursor++] = MathUtils.lerp(from, to, unit.getY(i) + .5);
+    }
+  }
+  cylinder.dispose();
+  if (cursor) {
+    geometry.setIndex(new BufferAttribute(faces.subarray(0, indexCursor), 1));
+    geometry.setAttribute("position", new BufferAttribute(vertices.subarray(0, cursor * 3), 3));
+    geometry.setAttribute("pathTime", new BufferAttribute(times.subarray(0, cursor), 1));
+  }
+  return geometry;
+}
 
 export const RECORDING_ORIGIN = [0, 20, -25] as const;
 export const RECORDING_CAMERA_TARGET = [0, 27.5, -25] as const;

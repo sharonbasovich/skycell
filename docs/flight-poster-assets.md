@@ -25,14 +25,14 @@ build or Blender process is launched by this command.
 The fixture is outside the main app entrypoint and is not imported by production.
 It imports `CinematicTrain` and `CinematicEarth` directly, rather than duplicating
 the meshes or shaders. It runs with scene time 0, progress 0, illustration altitude
-8 km, camera `[5.8, 3.6, 13.5]`, target `[0, 2.05, 0]`, FOV 30, DPR 1 and the same
-HDR, 0.45 environment intensity, sun/light/shadow settings and 0.9 exposure as
-`AscentScene`. The rig and Earth captures are rendered serially at 600×1200 and
+8 km, camera `[5.8, 3.6, 13.5]`, target `[0, 2.05, 0]`, FOV 30, DPR 1 and the
+historical lighting setup with 0.45 environment intensity and 0.9 exposure.
+The rig and Earth captures are rendered serially at 600×1200 and
 1440×900 respectively. No near-cloud wisps, UI or text are included.
 
-The Earth fixture explicitly passes `fadeIn={false}`. Its output is fully opaque
-from the first rendered frame, independent of the live page’s 450 ms progressive
-image reveal and paused flight clock. `ProgressiveSky` is not part of this fixture.
+The Earth display pass is opaque. The live opening uses a separate loading
+screen until the selected imagery and lighting are ready. Only the static
+fallback uses the poster layers.
 
 This deliberately uses dedicated native Chrome/Playwright capture because the
 in-app browser does not expose alpha screenshots and exact asset viewports.

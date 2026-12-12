@@ -22,7 +22,7 @@ The demo replays an archived APEX / SondeHub tracker recording. It runs without 
 
 ### 3D flight story
 
-- **Follow the flight.** One spring drives the scroll camera, the seven chapter transitions and the moving route. A suspended enclosure trails a rising latex balloon. The cloud banks, terrain and sunlit horizon move in the camera's frame, with a simpler poster and text route when graphics or motion are disabled.
+- **Follow the flight.** The opening camera pulls back from the computer as the boards settle and the lid closes. Scroll, press Escape or select **Skip intro** to move ahead. Direct chapter links and trips back from the dashboard go straight to the requested view. One spring drives the scroll camera, the seven chapter transitions and the moving route. A poster and the complete story remain available when graphics or motion are disabled.
 - **Inspect the electronics.** Choose a computer, sensor, radio or power board to focus on its physical location in the moving cutaway. The exploded assembly and radiating signal illustrate the design. The case stayed closed in flight.
 - **Explore the recording.** The story uses 332 APEX tracker packets. Amber segments flag estimates over reception gaps longer than one minute. Open the replay at the current instant, jump to peak altitude or scrub to another observation, then return to the same point in the flight.
 - **Read the [build log](https://skycell.vercel.app/development).** The electronics photos, power issues and radio results document the hardware decisions behind the flight.

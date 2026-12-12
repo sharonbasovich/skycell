@@ -27,10 +27,42 @@
       content="https://skycell.vercel.app/lovable-uploads/b89dce68-0265-49c8-ac6b-8f70061ff276.png"
     />
     <meta name="twitter:card" content="summary" />
+    <link rel="preload" href="/fonts/manrope-latin-variable.woff2" as="font" type="font/woff2" crossorigin />
+    <style>
+      html { background:#030b1c; }
+      #flight-curtain {
+        position:fixed; inset:0; z-index:42; pointer-events:none; display:grid; place-items:center;
+        color:#eff6ff; background:radial-gradient(ellipse at 50% 46%, #102853, #06132b 40%, #030b1c 76%);
+        visibility:hidden; opacity:0; transition:opacity .38s ease-in-out,visibility 0s .38s;
+      }
+      #root:empty + #flight-curtain,
+      #root:has(.sky-page-loading, .sky-story.is-waiting) + #flight-curtain {
+        visibility:visible; opacity:1; transition:none;
+      }
+      #flight-curtain svg { width:clamp(104px,13vw,146px); }
+      #flight-curtain .wave { transform-box:fill-box; transform-origin:center; animation:transmit 2.1s ease-out infinite; }
+      #flight-curtain .echo { animation-delay:-1.05s; }
+      @keyframes transmit { 0% { opacity:0; transform:scale(.48) } 22% { opacity:.65 } 100% { opacity:0; transform:scale(1) } }
+      @media(prefers-reduced-motion:reduce) {
+        #flight-curtain { transition:none; }
+        #flight-curtain .wave { animation:none; }
+      }
+    </style>
   </head>
 
   <body>
     <div id="root"></div>
+    <div id="flight-curtain" role="status" aria-label="Opening SkyCell">
+      <svg viewBox="-60 -60 120 120" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true">
+        <circle class="wave" r="56" stroke="#abcaff" opacity=".2"/>
+        <circle class="wave echo" r="56" stroke="#abcaff" opacity=".2"/>
+        <g transform="rotate(30) translate(-21 -21)" stroke-width="1.7">
+          <path d="M28 4a18 18 0 1 0 0 34M33 7a18 18 0 0 1 0 28" />
+          <path d="M20 10a11 11 0 0 0 0 22M24 10.35a11 11 0 0 1 0 21.3" stroke-width="2.3" />
+          <circle cx="21" cy="21" r="4.5" fill="#ffcc92" stroke="none" />
+        </g>
+      </svg>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

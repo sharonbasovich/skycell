@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { createHash } from "node:crypto";
 import { Vector3 } from "three";
 import { cloudVisibility, createCloudDensityVolume, EARTH_RADIUS_KM, earthBackdropSize, sampleGeographicObserver } from "./spatialEnvironment";
 
@@ -54,6 +55,7 @@ describe("spherical observer and spatial atmosphere", () => {
   it("provides a deterministic, varied density field within the 32 KiB volume budget", () => {
     const first = createCloudDensityVolume(), second = createCloudDensityVolume();
     expect(first.byteLength).toBe(32768);
+    expect(createHash("sha256").update(first).digest("hex")).toBe("3c3487862fa2e1f451a0afb3fa37484c5254877a8140bb17da59426864f08802");
     expect(second).toEqual(first);
     expect(Math.min(...first)).toBeLessThan(75);
     expect(Math.max(...first)).toBeGreaterThan(180);

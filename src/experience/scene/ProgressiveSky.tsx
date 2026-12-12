@@ -87,7 +87,9 @@ export default function ProgressiveSky({ frame }: Props) {
 
   useFrame(({ camera }) => {
     if (!mesh.current) return;
-    mesh.current.visible = !frame.current.earthOpaque;
+    // The HTML curtain covers pending frames. Compile the emergency sky
+    // only if the map load failed instead of shading a second whole screen.
+    mesh.current.visible = Boolean(frame.current.earthReady) && !frame.current.earthOpaque;
     if (!mesh.current.visible) return;
     const state = frame.current, uniforms = resources.material.uniforms;
     resources.worldEye.setFromMatrixPosition(camera.matrixWorld);

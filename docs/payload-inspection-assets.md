@@ -27,6 +27,12 @@ chapter, the power group alone remains emphasized. The parts reassemble before
 the archive/wide flight view. This opening is a technical inspection device, not
 a claim that the enclosure opened during flight.
 
+On first entry the same assembly runs in reverse as the camera pulls back from
+the computer. The boards settle onto the tray and the lid closes. Socket blocks
+anchor each end of the harness while the boards move. The computer face uses
+one local 1024 × 640 canvas texture for solder pads, traces and generic markings.
+The assembly disposes this texture when it leaves the scene.
+
 The moving suspension anchor is exported to the flight rig so its visible cord
 continues to meet the actual recovery loop. The closed exterior and cached GLTF
 geometry/textures remain owned by the surrounding train. New detail is merged by

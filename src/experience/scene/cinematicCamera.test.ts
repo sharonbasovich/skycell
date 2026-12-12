@@ -5,7 +5,7 @@ import { parseCSVText } from "../../utils/csvDataUtils";
 import { STORY_STOPS } from "../storyTiming";
 import { createPayloadRevealAnchors, samplePayloadReveal, samplePayloadRevealAnchors } from "./PayloadReveal";
 import { createFlightDynamicsPose, sampleFlightDynamics, type FlightDynamicsPose } from "./flightDynamics";
-import { sampleCinematicCamera, storyFlightProgress, type CinematicCameraSample } from "./cinematicCamera";
+import { fitInspection, sampleCinematicCamera, storyFlightProgress, type CinematicCameraSample } from "./cinematicCamera";
 import { buildRecordingGeometry } from "./recordingGeometry";
 import { createRecordingPlaybackSample, recordingPhase, sampleRecordingPlayback } from "./recordingPlayback";
 
@@ -241,6 +241,48 @@ describe.each(VIEWPORTS)("subject framing at %ix%i", (width, height) => {
     const opened = frameFailures(.465, pose => inspectionAssembly(.465, pose));
     const code = frameFailures(.605, pose => inspectionAssembly(.605, pose));
     expect([...closed, ...opened, ...code]).toEqual([]);
+  });
+});
+
+describe("rotating the cutaway on short and tall screens", () => {
+  it.each([[360,640], [393,851], [844,390], [1366,768]])("leaves room for the shell and drag hint at %ix%i", (width, height) => {
+    const p = .465;
+    const portrait = portraitCamera(width, height);
+    const anchors = samplePayloadRevealAnchors(p, createPayloadRevealAnchors());
+    const camera = new PerspectiveCamera(1, width / height, .05, 160);
+    const axis = new Vector3(0, 1, 0);
+    for (const time of WIND_TIMES) {
+      const pose = actor(p,time);
+      const hardware = inspectionAssembly(p, pose);
+      for (const selection of [null, "radio", "compute", "sensor", "power"] as const) {
+        for (const yaw of [-65, -38, 0, 38, 65]) {
+          const sample = snapshot(p, portrait, time, pose);
+          const { target, position } = sample;
+          const offset = position.clone().sub(target);
+          if (selection) {
+            target.lerp(anchors[selection].clone().applyQuaternion(pose.payloadQuaternion).add(pose.payloadPosition), .67);
+            offset.multiplyScalar(portrait ? .81 : .75).applyAxisAngle(axis, -.34);
+          }
+          offset.applyAxisAngle(axis, -yaw * Math.PI / 180);
+          position.copy(offset).add(target);
+          camera.position.copy(position);
+          camera.lookAt(target);
+          camera.updateMatrixWorld();
+          fitInspection(camera.matrixWorldInverse, sample, pose, width, height, 1, offset);
+          camera.fov = sample.fov;
+          camera.setViewOffset(width, height, -width*(sample.screenX-.5), -height*(sample.screenY-.5), width, height);
+          camera.updateProjectionMatrix();
+          camera.updateMatrixWorld();
+          const bounds = frameBounds(hardware,camera,width,height);
+          const label = JSON.stringify({ selection, yaw, time, bounds });
+          expect(bounds.left,label).toBeGreaterThan(portrait ? 9 : width*.416);
+          expect(bounds.right,label).toBeLessThan(width-9);
+          expect(bounds.top,label).toBeGreaterThan(portrait ? height*.33 : 51);
+          expect(bounds.bottom,label).toBeLessThan(height-(portrait ? 103 : 48));
+          expect(bounds.right-bounds.left,label).toBeGreaterThan(Math.min(width,height)*.255);
+        }
+      }
+    }
   });
 });
 

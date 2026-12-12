@@ -9,7 +9,7 @@ import { RGBELoader } from "three/examples/jsm/loaders/RGBELoader.js";
 import CinematicEarth from "./scene/CinematicEarth";
 import CinematicTrain from "./scene/CinematicTrain";
 import FlightClouds from "./scene/FlightClouds";
-import { sampleCinematicCamera, storyFlightProgress } from "./scene/cinematicCamera";
+import { fitInspection, sampleCinematicCamera, storyFlightProgress } from "./scene/cinematicCamera";
 import { createFlightDynamicsPose, createScrollSuspension, sampleFlightDynamics, stepScrollSuspension, type FlightDynamicsPose } from "./scene/flightDynamics";
 import { createRecordingPlaybackSample, recordingPhase, sampleRecordingPlayback } from "./scene/recordingPlayback";
 import RecordedTrajectory from "./scene/RecordedTrajectory";
@@ -175,13 +175,17 @@ function World({ orbit, progress, presentedProgress, active, archive, pointer, p
     }
     camera.position.copy(vectors.position);
     camera.lookAt(vectors.look);
+    camera.updateMatrixWorld();
+    if (inspectWeight > 0) {
+      const crop = Math.max(0, (size.height - window.innerHeight) / 2);
+      fitInspection(camera.matrixWorldInverse, sample, vectors.pose, size.width, size.height, inspectWeight, vectors.scratch, crop);
+    }
     const perspective = camera as PerspectiveCamera;
     perspective.fov = sample.fov;
     const screenX = sample.screenX;
     const screenY = sample.screenY;
     perspective.setViewOffset(size.width, size.height, -(screenX - .5) * size.width, -(screenY - .5) * size.height, size.width, size.height);
     perspective.updateProjectionMatrix();
-    camera.updateMatrixWorld();
     const marker = pin.current;
     if (marker && selected && focusAmount > .05) {
       const projected = vectors.scratch.copy(focus.anchors[selected]).applyQuaternion(vectors.pose.payloadQuaternion).add(vectors.pose.payloadPosition).project(camera);

@@ -1,4 +1,4 @@
-import { MathUtils, Vector3 } from "three";
+import { MathUtils, Vector3, type Matrix4 } from "three";
 import type { FlightDynamicsPose } from "./flightDynamics";
 import { recordingPhase } from "./recordingReadout";
 
@@ -7,6 +7,44 @@ const RECORDING_APPROACH_START = .69;
 const RECORDING_HOLD_START = .815;
 const HOLDS = [[0, .055], [.125, .205], [.300, .365], [.425, .505], [.570, RECORDING_APPROACH_START], [RECORDING_HOLD_START, .95], [.985, 1]] as const;
 const UP = new Vector3(0, 1, 0);
+
+// Conservative shell and lifted lid extents in the payload's local frame.
+// Reuse the corners across frames instead of traversing the detailed rig.
+const cutaway = [new Vector3(-.03, .415, -.153)];
+for (const x of [-.285, .285]) {
+  for (const y of [-.105,.077]) for (const z of [-.121,.121]) cutaway.push(new Vector3(x,y,z));
+  for (const y of [.262,.342]) for (const z of [-.237,.01]) cutaway.push(new Vector3(x,y,z));
+}
+
+/** Keep the rotated shell in shot without shrinking every pose to the size
+ * of the worst case. Apply after focus, wind, drag and pointer parallax. */
+export function fitInspection(
+  view: Matrix4, sample: CinematicCameraSample, pose: FlightDynamicsPose,
+  width: number, height: number, weight: number, point: Vector3, crop = 0,
+) {
+  if (weight <= 0 || width <= 0 || height <= 0) return;
+  const upright = width <= 700 || width / height < .95;
+  const left = upright ? 14 : width*.446;
+  const right = width - Math.max(14, width*.032);
+  const top = crop + (upright ? Math.max(215, (height-2*crop)*.35) : height <= 530 ? 58 : 78);
+  const bottom = height - crop - (upright ? 133 : height <= 530 ? 53 : 68);
+  if (bottom-top < 80 || right-left < 80) return;
+  const tangent = Math.tan(MathUtils.degToRad(sample.fov)*.5);
+  const focal = height / (2*tangent);
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const corner of cutaway) {
+    point.copy(corner).applyQuaternion(pose.payloadQuaternion).add(pose.payloadPosition).applyMatrix4(view);
+    const x = -point.x * focal / point.z, y = point.y * focal / point.z;
+    minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+    minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+  }
+  const scale = Math.min(1, (right-left)/(maxX-minX), (bottom-top)/(maxY-minY));
+  const cx = MathUtils.clamp(sample.screenX*width, left-minX*scale, right-maxX*scale);
+  const cy = MathUtils.clamp(sample.screenY*height, top-minY*scale, bottom-maxY*scale);
+  sample.screenX = MathUtils.lerp(sample.screenX, cx/width, weight);
+  sample.screenY = MathUtils.lerp(sample.screenY, cy/height, weight);
+  sample.fov = MathUtils.radToDeg(2*Math.atan(tangent/MathUtils.lerp(1,scale,weight)));
+}
 export interface CinematicCameraSample { fov: number; altitudeKm: number; shot: number; screenX: number; screenY: number }
 type Anchor = "flight" | "payload" | "inside" | "radio" | "recording";
 interface Shot { anchor: Anchor; offset: [number, number, number]; fov: number; x: number; y: number }

@@ -224,7 +224,7 @@ body { background:var(--night); color:var(--paper); }
 .story-record-steps button:disabled { color:#97a5b6; }
 .instrument-marker[hidden] { display:none; }
 .inspection-orbit {
-  position:absolute; inset:15% 3% 14% 48%; display:flex; align-items:flex-end; justify-content:center;
+  position:absolute; inset:15% 5.5% 26px 48%; display:flex; align-items:flex-end; justify-content:flex-end;
   user-select:none; touch-action:pan-y pinch-zoom; cursor:grab;
 }
 .inspection-orbit:active { cursor:grabbing; }
@@ -244,7 +244,7 @@ body { background:var(--night); color:var(--paper); }
   .story-chapter-3 .story-photo-card { z-index:2; }
   .story-chapter.story-chapter-1 { padding-bottom:calc(83px + env(safe-area-inset-bottom)); }
   .inspection-orbit { inset:39% 5% calc(74px + env(safe-area-inset-bottom)) 5%; }
-  .inspection-orbit span { margin-left:26%; }
+  .inspection-orbit span { margin-right:4%; }
   .story-static-copy .story-static-chapter { scroll-margin-top:calc(var(--nav) + 10px); }
   .story-chapter-5 .archive-stats { justify-content:space-between; gap:8px; }
   .story-chapter-5 .archive-panel .flight-text-link { margin-top:3px; }
@@ -263,7 +263,6 @@ body { background:var(--night); color:var(--paper); }
   .story-chapter-6 .story-photo-card, .story-chapter-3 .story-photo-card { --photo-height:min(17svh,75px); margin-top:8px; }
   .story-chapter .archive-panel p { font-size:13px; line-height:1.4; margin-top:10px; }
   .flight-index { width:min(48%,310px); bottom:4px; }
-  .inspection-orbit { inset:14% 3% 16% 49%; }
-  .inspection-orbit span { margin-left:18%; }
+  .inspection-orbit { inset:14% 5.5% 9px 49%; }
   .story-chapter-1 h2, .story-chapter-4 h2 { font-size:14svh; }
 }

@@ -17,7 +17,7 @@ import ProgressiveSky from "./scene/ProgressiveSky";
 import type { ProcessedTrajectoryData } from "@/utils/csvDataUtils";
 import type { CinematicFrame } from "./scene/cinematicTypes";
 
-interface Props { inspection:Instrument|null; pin:React.RefObject<HTMLDivElement>; progress: MotionValue<number>; presentedProgress: MotionValue<number>; active: boolean; archive: ProcessedTrajectoryData | null; pointer: React.MutableRefObject<{ x: number; y: number }>; onReady?: () => void; onFailure?: (error?: Error) => void }
+interface Props { orbit: MotionValue<number>; inspection:Instrument|null; pin:React.RefObject<HTMLDivElement>; progress: MotionValue<number>; presentedProgress: MotionValue<number>; active: boolean; archive: ProcessedTrajectoryData | null; pointer: React.MutableRefObject<{ x: number; y: number }>; onReady?: () => void; onFailure?: (error?: Error) => void }
 function translatePose(pose: FlightDynamicsPose, offset: Vector3) {
   pose.balloonPosition.add(offset); pose.payloadPosition.add(offset);
   pose.neck.add(offset); pose.loop.add(offset); pose.midpoint.add(offset);
@@ -43,10 +43,28 @@ function EnvironmentLighting() {
   return null;
 }
 
-function World({ progress, presentedProgress, active, archive, pointer, pin, inspection: selected, onReady, onFailure, wrapper }: Props & { wrapper: React.RefObject<HTMLDivElement> }) {
+function World({ orbit, progress, presentedProgress, active, archive, pointer, pin, inspection: selected, onReady, onFailure, wrapper }: Props & { wrapper: React.RefObject<HTMLDivElement> }) {
   const { gl, camera, size, invalidate } = useThree();
   const current = useRef(MathUtils.clamp(progress.get(), 0, 1));
   const running = useRef(false);
+  const wakeUntil = useRef(0);
+  const idleTimer = useRef<number>();
+  const wake = useCallback(() => {
+    wakeUntil.current=performance.now()+320;
+    window.clearTimeout(idleTimer.current);
+    if (active) invalidate();
+  },[active,invalidate]);
+  useEffect(() => {
+    wake();
+    const cancelOrbit=orbit.on("change",wake);
+    const onMove=(event:PointerEvent)=>{if(event.pointerType==="mouse") wake();};
+    window.addEventListener("pointermove",onMove,{passive:true});
+    return () => {
+      cancelOrbit();
+      window.clearTimeout(idleTimer.current);
+      window.removeEventListener("pointermove",onMove);
+    };
+  },[orbit,wake,selected]);
   const ready = useRef(false);
   const rigMounted = useRef(false), rigFrames = useRef(0);
   const handleRigReady = useCallback(() => { rigMounted.current = true; rigFrames.current = 0; invalidate(); }, [invalidate]);
@@ -78,9 +96,9 @@ function World({ progress, presentedProgress, active, archive, pointer, pin, ins
     invalidate();
     return progress.on("change", (value) => {
       current.current = MathUtils.clamp(value, 0, 1);
-      if (active) invalidate();
+      wake();
     });
-  }, [progress, active, invalidate]);
+  }, [progress, active, invalidate, wake]);
   useFrame((_, delta) => {
     const playing = active;
     if (import.meta.env.DEV && playing && running.current) {
@@ -90,7 +108,7 @@ function World({ progress, presentedProgress, active, archive, pointer, pin, ins
     }
     // After idle/visibility changes, use a normal first timestep. Wall time
     // spent away must never become a large first-frame camera or wind jump.
-    const dt = running.current && playing ? Math.min(delta, .04) : 1 / 60;
+    const dt = running.current && playing ? Math.min(delta, .075) : 1 / 60;
     running.current = playing;
     if (playing) frame.current.elapsedSeconds += dt;
     const p = current.current;
@@ -136,6 +154,12 @@ function World({ progress, presentedProgress, active, archive, pointer, pin, ins
       vectors.look.lerp(focus.world,focusAmount*.67);
       vectors.offset.multiplyScalar(1-focusAmount*(portraitComposition ? .19 : .25));
       vectors.offset.applyAxisAngle(focus.axis,-.34*focusAmount);
+      vectors.position.copy(vectors.look).add(vectors.offset);
+    }
+    const angle = MathUtils.clamp(orbit.get(),-65,65);
+    if (inspectWeight>0 && angle!==0) {
+      vectors.offset.subVectors(vectors.position,vectors.look)
+        .applyAxisAngle(focus.axis,-MathUtils.degToRad(angle)*inspectWeight);
       vectors.position.copy(vectors.look).add(vectors.offset);
     }
     const hover = (1-MathUtils.smoothstep(p,.73,.8)) + MathUtils.smoothstep(p,.965,1);
@@ -202,7 +226,13 @@ function World({ progress, presentedProgress, active, archive, pointer, pin, ins
     }
     if (rigMounted.current) rigFrames.current++;
     if (!ready.current && rigFrames.current > 2) { ready.current = true; if (wrapper.current) wrapper.current.dataset.rigReadyMs = performance.now().toFixed(1); onReady?.(); }
-    if (playing || count.current < 4 || (rigMounted.current && rigFrames.current < 4)) invalidate();
+    window.clearTimeout(idleTimer.current);
+    if (playing) {
+      // Keep wind alive at rest without spending a frame per display tick.
+      // Scroll, rotation, focus and pointer events invalidate immediately.
+      if (!ready.current || performance.now()<wakeUntil.current) invalidate();
+      else idleTimer.current=window.setTimeout(()=>invalidate(), 33);
+    }
   }, -1);
   return <>
     <ProgressiveSky frame={frame} />

@@ -1,16 +1,18 @@
-import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Component, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { motion, useMotionValue, useMotionValueEvent, useReducedMotion, useScroll, useSpring, useTransform, type MotionValue } from "framer-motion";
+import { motion, useMotionValue, useMotionValueEvent, useReducedMotion, useSpring, useTransform, type MotionValue } from "framer-motion";
 import { ArrowUpRight, ArrowDown } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { parseCSVData, type ProcessedTrajectoryData } from "@/utils/csvDataUtils";
+import { useJourneyProgress } from "./useJourneyProgress";
 import { STORY_STOPS } from "./storyTiming";
 import FlightPoster from "./FlightPoster";
+import InspectionOrbit from "./InspectionOrbit";
 import { ArchiveReadings, FlightIndex } from "./Instruments";
 import { instruments, type Instrument } from "./hardware";
 import StoryHeading, { type HeadingTreatment } from "./StoryHeading";
 import StoryPhotoCard, { type StoryPhoto } from "./StoryPhotoCard";
-import { RECORDING_SCROLL_START, RECORDING_SCROLL_END } from "./scene/recordingReadout";
+import { recordingPhase, RECORDING_SCROLL_START, RECORDING_SCROLL_END } from "./scene/recordingReadout";
 import "./experience.css";
 
 const AscentScene = lazy(() => import("./AscentScene"));
@@ -52,11 +54,11 @@ export default function SkyCellExperience() {
   const headingTreatment: HeadingTreatment = showHeadingExperiments ? headingChoice : 2;
   const journey = useRef<HTMLElement>(null), viewport = useRef<HTMLDivElement>(null);
   const pointer = useRef({ x: 0, y: 0 });
+  const orbitTarget = useMotionValue(0);
+  const orbit = useSpring(orbitTarget, {stiffness:175, damping:24, mass:.95});
   const pointerX = useMotionValue(0), pointerY = useMotionValue(0);
   const headingPointerX = useSpring(pointerX, HEADING_POINTER_SPRING);
   const headingPointerY = useSpring(pointerY, HEADING_POINTER_SPRING);
-  const { scrollYProgress } = useScroll({ target: journey, offset: ["start start", "end end"] });
-  const smoothed = useSpring(scrollYProgress, { stiffness: 185, damping: 26, mass: .80, restDelta: .00003, restSpeed: .00003 });
   const presented = useMotionValue(0), shade = useTransform(presented, [0, .25, .30, .78, .82, .95, .98, 1], [.58,.28,.86,.88,.94,.94,.67,.67]);
   const reduced = Boolean(useReducedMotion());
   const [ready, setReady] = useState(false), [failed, setFailed] = useState(false);
@@ -68,41 +70,27 @@ export default function SkyCellExperience() {
   const recordingStop = search.has("phase") && Number.isFinite(returnPhase)
     ? RECORDING_SCROLL_START + (RECORDING_SCROLL_END - RECORDING_SCROLL_START) * Math.min(1,Math.max(0,returnPhase))
     : STORY_STOPS[5];
-  // Browsers round scroll anchors to device pixels. A pixel of the recording
-  // can span several seconds, so settle precisely at the requested timestamp.
-  const progress = useTransform(smoothed, value => {
-    const pixels = Math.abs(value - recordingStop) * window.innerHeight * 9.5;
-    return pixels < .83 ? recordingStop : value;
-  });
   const [photo, setPhoto] = useState<StoryPhoto | null>(null);
   const photoTrigger = useRef<HTMLButtonElement | null>(null);
   const staticMode = reduced || capable === false || failed, showScene = capable === true && !reduced && !failed;
+  const progress = useJourneyProgress(journey, viewport, recordingStop, staticMode);
   const onReady = useCallback(() => setReady(true), []), onFailure = useCallback(() => { setFailed(true); setReady(false); }, []);
   useMotionValueEvent(presented, "change", value => {
     let nearest = -1;
     RANGES.forEach((range, i) => { if ((i === 0 || value > range[0] + .003) && (i === ENDING_INDEX || value < range[range.length - 1] - .003)) nearest = i; });
+    const current = document.activeElement?.closest(".story-chapter");
+    if (current && !current.classList.contains("story-chapter-"+nearest))
+      document.getElementById("main-content")?.focus({preventScroll:true});
     setActive(nearest);
-    if (nearest !== 3) setInspection(null);
+    if (nearest !== 3) {
+      setInspection(null);
+      orbitTarget.set(0);
+    }
     if (viewport.current) viewport.current.dataset.chapter = String(nearest);
   });
   useMotionValueEvent(progress, "change", value => {
     if (!ready && !staticMode) presented.set(value);
   });
-  useEffect(() => {
-    if (staticMode || !journey.current || !viewport.current) return;
-    const root = journey.current, stage = viewport.current;
-    let height = root.offsetHeight - stage.offsetHeight;
-    const observer = new ResizeObserver(() => {
-      const next = root.offsetHeight - stage.offsetHeight;
-      if (next > 0 && height !== next) {
-        const y = Math.max(0, Math.min(1, scrollYProgress.get())) * next;
-        height = next;
-        window.scrollTo({top:y,behavior:"instant"});
-      }
-    });
-    observer.observe(stage);
-    return () => observer.disconnect();
-  }, [scrollYProgress,staticMode]);
   useEffect(() => {
     try { const canvas = document.createElement("canvas"), context = canvas.getContext("webgl2"); setCapable(Boolean(context)); context?.getExtension("WEBGL_lose_context")?.loseContext(); } catch { setCapable(false); }
     const visibility = () => setVisible(document.visibilityState === "visible");
@@ -116,6 +104,13 @@ export default function SkyCellExperience() {
     parseCSVData(controller.signal).then(data => { if (!data.points.length) throw new Error("No recorded positions"); if (!controller.signal.aborted) setArchive(data); }).catch(() => { if (!controller.signal.aborted) setArchiveError(true); });
     return () => controller.abort();
   }, [attempt]);
+  useLayoutEffect(() => {
+    // A WebGL fallback replaces the tall animation path with normal sections.
+    // A deep link may already have scrolled to the now-removed animated anchor.
+    if (!staticMode) return;
+    const id = window.location.hash.slice(1);
+    if (IDS.includes(id) && id !== "ascent") document.getElementById(id)?.scrollIntoView({behavior:"instant"});
+  }, [staticMode]);
   const go = (index: number) => {
     const anchor = document.getElementById(index === 0 ? "ascent" : IDS[index]);
     if (anchor) window.scrollTo({ top: anchor.getBoundingClientRect().top + scrollY, behavior: staticMode ? "instant" : "smooth" });
@@ -155,6 +150,7 @@ export default function SkyCellExperience() {
       </>;
       case 3: return <>
         {heading(3, ["Inside SkyCell"])}
+        {active===3 && !staticMode && ready && <InspectionOrbit angle={orbitTarget} />}
         <div className="module-controls" role="group" aria-label="Inspect a payload component">
           {(Object.keys(instruments) as Instrument[]).map(key => <button type="button"
             key={key} aria-pressed={inspection===key} tabIndex={tab(index)} onClick={()=>setInspection(current=>current===key ? null:key)}>
@@ -173,7 +169,7 @@ export default function SkyCellExperience() {
       </>;
       case 5: return <>
         {heading(5, ["The flight path"])}
-        {archive ? <ArchiveReadings archive={archive} progress={presented} enabled={tab(index)===0} staticMode={staticMode} />
+        {archive ? <ArchiveReadings key={recordingStop} returnPhase={recordingPhase(recordingStop)} archive={archive} progress={presented} enabled={tab(index)===0} staticMode={staticMode} />
           : archiveError ? <button type="button" className="flight-text-link" tabIndex={tab(index)} onClick={()=>setAttempt(n=>n+1)}>Load the recording again</button>
           : <p role="status">Loading the flight recording…</p>}
       </>;
@@ -190,17 +186,17 @@ export default function SkyCellExperience() {
   };
   return <div id="top" className={`sky-experience sky-story${staticMode ? " sky-story-static" : ""}`}>
     <section ref={journey} className="story-journey" id="ascent" aria-label="The SkyCell flight">
-      {!staticMode && IDS.slice(1).map((id, i) => <div key={id} id={id} className="story-anchor" style={{ top: `${(id==="flight-archive"?recordingStop:STORY_STOPS[i + 1]) * 950}svh` }} aria-hidden="true" />)}
+      {!staticMode && IDS.slice(1).map((id, i) => <div key={id} id={id} className="story-anchor" style={{ top: `calc(var(--measured-travel, var(--flight-travel)) * ${id==="flight-archive"?recordingStop:STORY_STOPS[i + 1]})` }} aria-hidden="true" />)}
       <div ref={viewport} className="story-viewport" onPointerMove={event => { if (event.pointerType === "mouse") { const rect = event.currentTarget.getBoundingClientRect(); pointer.current.x = (event.clientX - rect.left) / rect.width * 2 - 1; pointer.current.y = (event.clientY - rect.top) / rect.height * 2 - 1; pointerX.set(pointer.current.x); pointerY.set(pointer.current.y); } }} onPointerLeave={() => { pointer.current.x = pointer.current.y = 0; pointerX.set(0); pointerY.set(0); }}>
         <div className={`story-visual${ready && showScene ? " is-ready" : ""}`} aria-busy={showScene && !ready}>
           <FlightPoster />
-          {showScene && <div className="story-canvas"><SceneBoundary onFailure={onFailure}><Suspense fallback={null}><AscentScene progress={progress} presentedProgress={presented} active={onscreen && visible && photo === null} archive={archive} pointer={pointer} inspection={inspection} pin={pin} onReady={onReady} onFailure={onFailure} /></Suspense></SceneBoundary></div>}
+          <div ref={pin} hidden={!inspection || !visible || !onscreen || Boolean(photo)} className="instrument-marker" aria-hidden="true" />
+          {showScene && <div className="story-canvas"><SceneBoundary onFailure={onFailure}><Suspense fallback={null}><AscentScene orbit={orbit} progress={progress} presentedProgress={presented} active={onscreen && visible && photo === null} archive={archive} pointer={pointer} inspection={inspection} pin={pin} onReady={onReady} onFailure={onFailure} /></Suspense></SceneBoundary></div>}
         </div>
         <motion.div className="story-shade" style={{ opacity: shade }} aria-hidden="true" />
         {showHeadingExperiments && !staticMode && <nav className="story-heading-experiments" aria-label="Heading experiments"><span>Type experiments</span>{([1, 2, 3] as const).map(choice => <Link key={choice} to={`?headings=${choice}#${IDS[Math.max(0, active)]}`} aria-current={headingTreatment === choice ? "page" : undefined}>{choice}<span className="sr-only">: {choice === 1 ? "Lift" : choice === 2 ? "Depth" : "Signal"}</span></Link>)}</nav>}
         {!staticMode && <div className="story-copy">{IDS.map((id, index) => <Chapter key={id} index={index} progress={presented} active={active === index}>{content(index)}</Chapter>)}</div>}
         {!staticMode && <>
-          <div ref={pin} className="instrument-marker" aria-hidden="true" />
           <FlightIndex progress={presented} active={active} go={go} />
         </>}
         {failed && !reduced && <button className="story-retry" type="button" onClick={() => location.reload()}>Reload the 3D journey</button>}

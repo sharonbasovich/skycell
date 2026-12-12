@@ -1,9 +1,17 @@
 import { Github, ArrowUpRight } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
-import type { MouseEvent } from "react";
+import { useContext, useState, useEffect, type MouseEvent } from "react";
+import { ReplayTarget } from "./handoff";
 
 export default function ExperienceHeader() {
   const { pathname } = useLocation();
+  const target = useContext(ReplayTarget);
+  const [handoff,setHandoff] = useState("");
+  useEffect(() => {
+    if (!target) return;
+    setHandoff(target.get());
+    return target.on("change", setHandoff);
+  }, [target]);
   const travel = (event: MouseEvent<HTMLAnchorElement>, id: string) => {
     if (pathname !== "/" || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
     const anchor = document.getElementById(id);
@@ -34,8 +42,8 @@ export default function ExperienceHeader() {
       </nav>
       <div className="sky-actions">
         {pathname==="/dashboard"
-          ? <Link className="nav-replay" to="/#flight-archive">Story<ArrowUpRight size={16} strokeWidth={1.65} /></Link>
-          : <Link className="nav-replay" to="/dashboard">Replay<ArrowUpRight size={16} strokeWidth={1.65} /></Link>}
+          ? <Link className="nav-replay" to={handoff.startsWith("/?phase=") ? handoff : "/#flight-archive"}>Story<ArrowUpRight size={16} strokeWidth={1.65} /></Link>
+          : <Link className="nav-replay" to={handoff.startsWith("/dashboard?") ? handoff : "/dashboard"}>Replay<ArrowUpRight size={16} strokeWidth={1.65} /></Link>}
         <a
           className="sky-header-github"
           href="https://github.com/sharonbasovich/skycell"

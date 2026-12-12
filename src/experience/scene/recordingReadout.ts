@@ -25,7 +25,7 @@ export function createRecordingReadout(): RecordingReadoutSample {
   return { timestamp: 0, altitude: 0, estimated: false, interpolated: false, observationIndex: 0, segmentIndex: 0, segmentRatio: 0, phase: 0 };
 }
 
-/** Pure time interpolation shared by HTML and the lazy-loaded Three scene. */
+/** Continuous motion for the 3D route. HTML measurements instead hold the last fix during gaps. */
 export function readRecordingAt(data: ProcessedTrajectoryData, phase: number, out: RecordingReadoutSample = createRecordingReadout()): RecordingReadoutSample {
   const normalized = Number.isFinite(phase) ? Math.max(0, Math.min(1, phase)) : 0;
   const points = data.points, count = points.length;

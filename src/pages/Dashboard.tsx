@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import TelemetryGraphs from "@/components/dashboard/TelemetryGraphs";
+import { returnLink, useReplayTarget } from "@/experience/handoff";
 import { useFlightReplay } from "@/hooks/use-flight-replay";
 import {
   formatDuration,
@@ -42,6 +43,8 @@ export default function Dashboard() {
   const [search] = useSearchParams();
   const startMs = Number(search.get("at"));
   const { duration, seek } = replay;
+  const story = returnLink(replay.elapsed, duration);
+  useReplayTarget(story);
   useEffect(() => {
     if (duration > 0 && Number.isFinite(startMs)) seek(startMs);
   }, [duration, seek, startMs]);
@@ -104,7 +107,7 @@ export default function Dashboard() {
             <h1>Flight replay</h1>
             <p>June 21, 2025 · APEX-2-T tracker via SondeHub</p>
           </div>
-          <Link to={duration ? `/?phase=${(replay.elapsed / duration).toFixed(6)}#flight-archive` : "/#flight-archive"} className="flight-text-link">
+          <Link to={story} className="flight-text-link">
             <ArrowLeft size={17} /> Return to the flight
           </Link>
         </div>

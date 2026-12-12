@@ -6,3 +6,5 @@ export const instruments = {
 };
 
 export type Instrument = keyof typeof instruments;
+
+export const limitOrbit = (degrees:number) => Math.max(-65, Math.min(65, degrees));

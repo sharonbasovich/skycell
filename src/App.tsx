@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect } from "react";
 import { BrowserRouter, Link, Route, Routes, useLocation } from "react-router-dom";
-import { MotionConfig } from "framer-motion";
+import { ReplayTarget } from "./experience/handoff";
+import { MotionConfig, useMotionValue } from "framer-motion";
 import NotFound from "./pages/NotFound";
 import ExperienceHeader from "./experience/ExperienceHeader";
 import FlightPoster from "./experience/FlightPoster";
@@ -50,7 +51,9 @@ function RouteEffects() {
 function PageViews() {
   const { pathname } = useLocation();
   const home = pathname === "/";
+  const replayTarget = useMotionValue("");
   return (
+    <ReplayTarget.Provider value={replayTarget}>
     <div className={home ? "sky-page" : "sky-legacy"}>
       <a href="#main-content" className="sky-skip">Skip to content</a>
       <ExperienceHeader />
@@ -68,6 +71,7 @@ function PageViews() {
       </main>
       {!home && <footer className="sky-legacy-footer"><Link to="/">SkyCell · Back to the ascent</Link><span>APEX 2025 · Mission archive</span></footer>}
     </div>
+    </ReplayTarget.Provider>
   );
 }
 

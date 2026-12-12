@@ -368,6 +368,7 @@ function EarthWithMaps({ frame, fadeIn = true }: Props) {
     scissor: new Vector4(),
   });
   const fadeAge = useRef(0);
+  useEffect(() => () => { frame.current.earthOpaque = false; }, [frame]);
   const detailLoaded = useRef(false), detailAge = useRef(0);
 
   useEffect(() => {
@@ -449,6 +450,7 @@ function EarthWithMaps({ frame, fadeIn = true }: Props) {
     // the cached Earth render target. A paused rig therefore stays still while
     // its newly available background completes this one loading transition.
     resources.displayMaterial.uniforms.uOpacity.value = fadeIn ? fade * fade * (3 - 2 * fade) : 1;
+    state.earthOpaque = !fadeIn || fade >= 1;
     const flightProgress = state.flightProgress ?? state.progress;
     resources.worldEye.setFromMatrixPosition(camera.matrixWorld);
     sampleGeographicObserver(flightProgress, state.altitudeKm, resources.worldEye, resources.geographicEye);

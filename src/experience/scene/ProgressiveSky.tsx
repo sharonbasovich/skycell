@@ -1,7 +1,7 @@
 import { stratosphere } from "./stratosphere";
-import { useEffect, useMemo, type MutableRefObject } from "react";
+import { useEffect, useMemo, useRef, type MutableRefObject } from "react";
 import { useFrame } from "@react-three/fiber";
-import { Matrix3, Matrix4, PlaneGeometry, ShaderMaterial, Vector3 } from "three";
+import { Mesh, Matrix3, Matrix4, PlaneGeometry, ShaderMaterial, Vector3 } from "three";
 import type { CinematicFrame } from "./cinematicTypes";
 import { EARTH_RADIUS_KM, sampleGeographicObserver } from "./spatialEnvironment";
 
@@ -69,6 +69,7 @@ void main() {
 
 /** Immediate physical sky/ground, independent of every image/HDR/model loader. */
 export default function ProgressiveSky({ frame }: Props) {
+  const mesh = useRef<Mesh>(null);
   const resources = useMemo(() => ({
     geometry: new PlaneGeometry(2, 2),
     worldEye: new Vector3(),
@@ -85,6 +86,9 @@ export default function ProgressiveSky({ frame }: Props) {
   }), []);
 
   useFrame(({ camera }) => {
+    if (!mesh.current) return;
+    mesh.current.visible = !frame.current.earthOpaque;
+    if (!mesh.current.visible) return;
     const state = frame.current, uniforms = resources.material.uniforms;
     resources.worldEye.setFromMatrixPosition(camera.matrixWorld);
     sampleGeographicObserver(state.flightProgress ?? state.progress, state.altitudeKm, resources.worldEye, uniforms.uEyeKm.value);
@@ -99,5 +103,5 @@ export default function ProgressiveSky({ frame }: Props) {
     resources.geometry.dispose(); resources.material.dispose();
   }, [resources]);
 
-  return <mesh geometry={resources.geometry} material={resources.material} dispose={null} frustumCulled={false} renderOrder={-1001} />;
+  return <mesh ref={mesh} geometry={resources.geometry} material={resources.material} dispose={null} frustumCulled={false} renderOrder={-1001} />;
 }
